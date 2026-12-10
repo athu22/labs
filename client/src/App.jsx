@@ -1,33 +1,39 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
-
-import Home from './pages/Home';
-import About from './pages/About';
-import Register from './pages/Register';
-import AdminDashboard from './pages/admin/AdminDashboard';
-import AdminLogin from './pages/admin/AdminLogin';
-import SuperAdminDashboard from './pages/superadmin/SuperAdminDashboard';
-import SuperAdminLogin from './pages/superadmin/SuperAdminLogin';
-import SuperAdminSetup from './pages/superadmin/SuperAdminSetup';
-import Events from './pages/Events';
-import Gallery from './pages/Gallery';
-import MemberPortal from './pages/MemberPortal';
-import Membership from './pages/Membership';
-import SignUp from './pages/SignUp';
-import Login from './pages/Login';
-import EventRegistration from './pages/EventRegistration';
-import TicketView from './pages/TicketView';
-import MobileScanner from './pages/MobileScanner';
 
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import ProtectedRoute from './components/ProtectedRoute';
 import PublicOnlyRoute from './components/PublicOnlyRoute';
 
-import TallyAccountLogin from './pages/superadmin/sections/TallyAccountLogin';
-import Contact from './pages/Contact';
+// Route-level code splitting so public users only download what they need
+const Home = lazy(() => import('./pages/Home'));
+const About = lazy(() => import('./pages/About'));
+const Register = lazy(() => import('./pages/Register'));
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminLogin = lazy(() => import('./pages/admin/AdminLogin'));
+const SuperAdminDashboard = lazy(() => import('./pages/superadmin/SuperAdminDashboard'));
+const SuperAdminLogin = lazy(() => import('./pages/superadmin/SuperAdminLogin'));
+const SuperAdminSetup = lazy(() => import('./pages/superadmin/SuperAdminSetup'));
+const Events = lazy(() => import('./pages/Events'));
+const Gallery = lazy(() => import('./pages/Gallery'));
+const MemberPortal = lazy(() => import('./pages/MemberPortal'));
+const Membership = lazy(() => import('./pages/Membership'));
+const SignUp = lazy(() => import('./pages/SignUp'));
+const Login = lazy(() => import('./pages/Login'));
+const EventRegistration = lazy(() => import('./pages/EventRegistration'));
+const TicketView = lazy(() => import('./pages/TicketView'));
+const MobileScanner = lazy(() => import('./pages/MobileScanner'));
+const TallyAccountLogin = lazy(() => import('./pages/superadmin/sections/TallyAccountLogin'));
+const Contact = lazy(() => import('./pages/Contact'));
+
+const PageLoader = () => (
+  <div className="min-h-[60vh] flex items-center justify-center">
+    <div className="w-10 h-10 border-4 border-primary-600/20 border-t-primary-600 rounded-full animate-spin" />
+  </div>
+);
 
 // Layout Component
 const Layout = ({ children }) => {
@@ -68,7 +74,9 @@ const Layout = ({ children }) => {
       {!hideNavFooter && <Navbar />}
 
       <main className="flex-grow">
-        {children}
+        <Suspense fallback={<PageLoader />}>
+          {children}
+        </Suspense>
       </main>
 
       {!hideNavFooter && <Footer />}

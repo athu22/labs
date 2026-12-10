@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../../services/supabase';
+import { useAuth } from '../../../context/AuthContext';
 import { Search, Mail, Phone, MapPin, MoreVertical, Users, UserCheck, Filter, Download } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-const MemberManagement = () => {
+const MemberManagement = ({ district }) => {
+  const { userData } = useAuth();
+  const activeDistrict = (district || userData?.district || '').trim();
   const [members, setMembers] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
@@ -12,21 +15,49 @@ const MemberManagement = () => {
     const fetchMembers = async () => {
       setLoading(true);
       try {
-        const { data, error } = await supabase
-          .from('registrations')
-          .select('*')
-          .eq('status', 'approved');
+        const pageSize = 1000;
+        const seen = new Map();
+        let from = 0;
 
-        if (error) throw error;
-        setMembers((data || []).map(m => ({
-          ...m,
-          fullName:
-            m.fullName ||
-            m.full_name ||
-            [m.firstName || m.first_name, m.fatherName || m.father_name, m.surname || m.last_name]
-              .filter(Boolean)
-              .join(' '),
-        })));
+        while (true) {
+          let query = supabase
+            .from('registrations')
+            .select('*')
+            .eq('status', 'approved')
+            .order('id', { ascending: true });
+
+          if (activeDistrict) {
+            query = query.ilike('district', activeDistrict);
+          }
+
+          const { data, error } = await query.range(from, from + pageSize - 1);
+          if (error) throw error;
+          if (!data || data.length === 0) break;
+          for (const row of data) {
+            if (row?.id && !seen.has(row.id)) seen.set(row.id, row);
+          }
+          if (data.length < pageSize) break;
+          from += pageSize;
+        }
+        const allRows = Array.from(seen.values());
+
+        const normalized = allRows
+          .map(m => ({
+            ...m,
+            fullName:
+              m.fullName ||
+              m.full_name ||
+              [m.firstName || m.first_name, m.fatherName || m.father_name, m.surname || m.last_name]
+                .filter(Boolean)
+                .join(' '),
+          }))
+          .sort((a, b) =>
+            (a.fullName || '').trim().localeCompare((b.fullName || '').trim(), undefined, {
+              sensitivity: 'base',
+            })
+          );
+
+        setMembers(normalized);
       } catch (e) {
         console.error(e);
       } finally {
@@ -34,7 +65,7 @@ const MemberManagement = () => {
       }
     };
     fetchMembers();
-  }, []);
+  }, [activeDistrict]);
 
   const filteredMembers = members.filter(m => 
     m.fullName?.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -51,7 +82,11 @@ const MemberManagement = () => {
             <Users className="text-primary-600" size={24} /> 
             Member Directory
           </h2>
-          <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">Registry of all authorized clinical practitioners</p>
+          <p className="text-slate-400 text-[10px] font-black uppercase tracking-widest mt-1">
+            {activeDistrict
+              ? `Registry of authorized clinical practitioners in ${activeDistrict} District`
+              : 'Registry of all authorized clinical practitioners'}
+          </p>
         </div>
 
         <div className="flex items-center gap-3">

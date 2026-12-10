@@ -32,22 +32,30 @@ const AdminDashboard = () => {
 
   const { logout, currentUser, userData } = useAuth();
   usePreventBack(Boolean(currentUser));
+  const adminDistrict = (userData?.district || '').trim();
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [adminDistrict, currentUser?.email]);
 
   const fetchData = async () => {
     setLoading(true);
     try {
+      let pendingQuery = supabase.from('registrations').select('*').eq('status', 'pending');
+      let approvedCountQuery = supabase.from('registrations').select('*', { count: 'exact', head: true }).eq('status', 'approved');
+      if (adminDistrict) {
+        pendingQuery = pendingQuery.ilike('district', adminDistrict);
+        approvedCountQuery = approvedCountQuery.ilike('district', adminDistrict);
+      }
+
       const [
         { data: pendingData, error: pendingErr },
         { count: approvedCount, error: approvedErr },
         { count: renewalsCount, error: renewalsErr },
         { count: eventRegsCount, error: eventRegsErr }
       ] = await Promise.all([
-        supabase.from('registrations').select('*').eq('status', 'pending'),
-        supabase.from('registrations').select('*', { count: 'exact', head: true }).eq('status', 'approved'),
+        pendingQuery,
+        approvedCountQuery,
         supabase.from('renewals').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
         supabase
           .from('event_registrations')
@@ -341,7 +349,7 @@ const AdminDashboard = () => {
                 >
                   {activeTab === 'pending' && <PendingRegistrations registrations={registrations} refresh={fetchData} />}
                   {activeTab === 'renewals' && <RenewalsView />}
-                  {activeTab === 'members' && <MemberManagement />}
+                  {activeTab === 'members' && <MemberManagement district={adminDistrict} />}
                   {activeTab === 'events' && <EventApprovals />}
                   {activeTab === 'cash-verify' && <CashVerificationSection refreshParent={fetchData} />}
                   {activeTab === 'event-checkin' && <EventCheckinSection />}

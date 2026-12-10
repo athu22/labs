@@ -12,7 +12,6 @@ app.use(
     origin: true,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Dev-Root-Email', 'X-Dev-Root-Uid'],
   })
 );
 
@@ -33,11 +32,13 @@ const registrationRoutes = require('./routes/registrationRoutes');
 const setupRoutes = require('./routes/setupRoutes');
 const accountingRoutes = require('./routes/accountingRoutes');
 const eventRoutes = require('./routes/eventRoutes');
+const razorpayRoutes = require('./routes/razorpayRoutes');
 
 app.use('/api/registrations', registrationRoutes);
 app.use('/api/setup', setupRoutes);
 app.use('/api/accounting', accountingRoutes);
 app.use('/api/events', eventRoutes);
+app.use('/api', razorpayRoutes);
 
 // Basic Route
 app.get('/', (req, res) => {

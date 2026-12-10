@@ -27,11 +27,11 @@ import { openRazorpayCheckout } from '../utils/razorpayCheckout';
 import DigitalTicket from '../components/DigitalTicket';
 
 const MAHARASHTRA_DISTRICTS = [
-  'Ahmednagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana',
-  'Chandrapur', 'Chhatrapati Sambhajinagar', 'Dhule', 'Gadchiroli',
+  'Ahilyanagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana',
+  'Chandrapur', 'Chhatrapati Sambhajinagar', 'Dharashiv', 'Dhule', 'Gadchiroli',
   'Gondia', 'Hingoli', 'Jalgaon', 'Jalna', 'Kolhapur', 'Latur',
   'Mumbai City', 'Mumbai Suburban', 'Nagpur', 'Nanded', 'Nandurbar',
-  'Nashik', 'Osmanabad', 'Palghar', 'Parbhani', 'Pune', 'Raigad',
+  'Nashik', 'Navi Mumbai', 'Palghar', 'Parbhani', 'Pune', 'Raigad',
   'Ratnagiri', 'Sangli', 'Satara', 'Sindhudurg', 'Solapur', 'Thane',
   'Wardha', 'Washim', 'Yavatmal'
 ];
@@ -68,9 +68,12 @@ const EventRegistration = () => {
     dob: '',
   });
 
+  // Temporary toggle while Razorpay Live activation is pending
+  const ONLINE_PAYMENT_COMING_SOON = true;
+
   // Ticket quantity & payment method
   const [ticketQuantity, setTicketQuantity] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState('online'); // 'online' | 'cash'
+  const [paymentMethod, setPaymentMethod] = useState(ONLINE_PAYMENT_COMING_SOON ? 'cash' : 'online'); // 'online' | 'cash'
   const [submitting, setSubmitting] = useState(false);
 
   // Result state
@@ -111,6 +114,13 @@ const EventRegistration = () => {
           setCategory('member');
         } else if (res.data.registrationType === 'non_member_only') {
           setCategory('non_member');
+        }
+
+        // Auto-select cash if online payment is disabled or Coming Soon
+        if (ONLINE_PAYMENT_COMING_SOON || (res.data.allowOnlinePayment === false && res.data.allowCashPayment !== false)) {
+          setPaymentMethod('cash');
+        } else if (res.data.allowOnlinePayment !== false) {
+          setPaymentMethod('online');
         }
       } catch (err) {
         console.error(err);
@@ -1022,28 +1032,41 @@ const EventRegistration = () => {
                 <div className="grid sm:grid-cols-2 gap-4">
                   {/* Option A: Online Payment (Razorpay) */}
                   <label
-                    className={`p-5 rounded-2xl border-2 flex items-start gap-4 cursor-pointer transition-all ${
-                      paymentMethod === 'online'
-                        ? 'border-primary-600 bg-primary-50/30 shadow-sm'
-                        : 'border-slate-200 hover:border-slate-300 bg-white'
-                    } ${!event.allowOnlinePayment ? 'opacity-40 cursor-not-allowed' : ''}`}
+                    className={`p-5 rounded-2xl border-2 flex items-start gap-4 transition-all ${
+                      !ONLINE_PAYMENT_COMING_SOON && paymentMethod === 'online'
+                        ? 'border-primary-600 bg-primary-50/30 shadow-sm cursor-pointer'
+                        : !ONLINE_PAYMENT_COMING_SOON && event.allowOnlinePayment
+                        ? 'border-slate-200 hover:border-slate-300 bg-white cursor-pointer'
+                        : 'border-slate-200 bg-slate-50/70 opacity-60 cursor-not-allowed'
+                    }`}
                   >
                     <input
                       type="radio"
                       name="paymentMethod"
                       value="online"
-                      disabled={!event.allowOnlinePayment}
-                      checked={paymentMethod === 'online'}
-                      onChange={() => setPaymentMethod('online')}
+                      disabled={ONLINE_PAYMENT_COMING_SOON || !event.allowOnlinePayment}
+                      checked={!ONLINE_PAYMENT_COMING_SOON && paymentMethod === 'online'}
+                      onChange={() => {
+                        if (!ONLINE_PAYMENT_COMING_SOON && event.allowOnlinePayment) {
+                          setPaymentMethod('online');
+                        }
+                      }}
                       className="mt-1"
                     />
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <CreditCard size={16} className="text-primary-600" />
                         <span className="font-black text-slate-900 text-xs uppercase">Online Payment</span>
+                        {(ONLINE_PAYMENT_COMING_SOON || !event.allowOnlinePayment) && (
+                          <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                            Coming Soon
+                          </span>
+                        )}
                       </div>
                       <p className="text-[10px] text-slate-500 mt-1">
-                        UPI, Debit / Credit Card, Net Banking via Razorpay. Instant confirmed E-Ticket.
+                        {ONLINE_PAYMENT_COMING_SOON
+                          ? 'Online UPI / Card payment will be available soon. Please use Cash Payment.'
+                          : 'UPI, Debit / Credit Card, Net Banking via Razorpay. Instant confirmed E-Ticket.'}
                       </p>
                     </div>
                   </label>

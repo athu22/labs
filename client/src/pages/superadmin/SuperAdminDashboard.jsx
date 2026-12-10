@@ -78,7 +78,7 @@ const SuperAdminDashboard = () => {
   usePreventBack(Boolean(currentUser));
 
   useEffect(() => {
-    fetchData();
+    fetchData(true);
     return () => {
       if (dropdownTimeoutRef.current) clearTimeout(dropdownTimeoutRef.current);
     };
@@ -116,8 +116,30 @@ const SuperAdminDashboard = () => {
     createdAt: reg.createdAt || reg.created_at,
   });
 
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchAllRegistrations = async () => {
+    const pageSize = 1000;
+    const seen = new Map();
+    let from = 0;
+    while (true) {
+      const { data, error } = await supabase
+        .from('registrations')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, from + pageSize - 1);
+      if (error) return { data: Array.from(seen.values()), error };
+      if (!data || data.length === 0) break;
+      for (const row of data) {
+        if (row?.id && !seen.has(row.id)) seen.set(row.id, row);
+      }
+      if (data.length < pageSize) break;
+      from += pageSize;
+    }
+    return { data: Array.from(seen.values()), error: null };
+  };
+
+  const fetchData = async (showSpinner = false) => {
+    if (showSpinner) setLoading(true);
     try {
       const [
         { data: membersData, error: membersErr },
@@ -125,7 +147,7 @@ const SuperAdminDashboard = () => {
         { data: eventsData, error: eventsErr },
         { data: renewalsData, error: renewalsErr }
       ] = await Promise.all([
-        supabase.from('registrations').select('*'),
+        fetchAllRegistrations(),
         supabase.from('users').select('*').eq('role', 'admin'),
         supabase.from('events').select('*'),
         supabase.from('renewals').select('*').eq('status', 'pending')

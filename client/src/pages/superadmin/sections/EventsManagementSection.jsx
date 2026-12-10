@@ -78,11 +78,11 @@ const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
   const [form, setForm] = useState(initialFormState);
 
   const districts = [
-    'Ahmednagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana',
-    'Chandrapur', 'Chhatrapati Sambhajinagar', 'Dhule', 'Gadchiroli',
+    'Ahilyanagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana',
+    'Chandrapur', 'Chhatrapati Sambhajinagar', 'Dharashiv', 'Dhule', 'Gadchiroli',
     'Gondia', 'Hingoli', 'Jalgaon', 'Jalna', 'Kolhapur', 'Latur',
     'Mumbai City', 'Mumbai Suburban', 'Nagpur', 'Nanded', 'Nandurbar',
-    'Nashik', 'Osmanabad', 'Palghar', 'Parbhani', 'Pune', 'Raigad',
+    'Nashik', 'Navi Mumbai', 'Palghar', 'Parbhani', 'Pune', 'Raigad',
     'Ratnagiri', 'Sangli', 'Satara', 'Sindhudurg', 'Solapur', 'Thane',
     'Wardha', 'Washim', 'Yavatmal'
   ];

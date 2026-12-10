@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from '../../../services/supabase';
 import { 
@@ -15,20 +16,35 @@ const AdminsSection = ({ admins = [], refresh }) => {
   const [adding, setAdding] = useState(false);
   const [editingAdmin, setEditingAdmin] = useState(null);
   const [searchTerm, setSearchTerm] = useState('');
+  const [popupModal, setPopupModal] = useState({
+    open: false,
+    type: 'success', // 'success' | 'error' | 'confirm'
+    title: '',
+    message: '',
+    onConfirm: null,
+  });
+
+  const showPopup = (type, title, message, onConfirm = null) => {
+    setPopupModal({ open: true, type, title, message, onConfirm });
+  };
+
+  const closePopup = () => {
+    setPopupModal((prev) => ({ ...prev, open: false, onConfirm: null }));
+  };
 
   const districts = [
-    'Ahmednagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana', 
-    'Chandrapur', 'Chhatrapati Sambhajinagar', 'Dhule', 'Gadchiroli', 
+    'Ahilyanagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana', 
+    'Chandrapur', 'Chhatrapati Sambhajinagar', 'Dharashiv', 'Dhule', 'Gadchiroli', 
     'Gondia', 'Hingoli', 'Jalgaon', 'Jalna', 'Kolhapur', 'Latur', 
     'Mumbai City', 'Mumbai Suburban', 'Nagpur', 'Nanded', 'Nandurbar', 
-    'Nashik', 'Osmanabad', 'Palghar', 'Parbhani', 'Pune', 'Raigad', 
+    'Nashik', 'Navi Mumbai', 'Palghar', 'Parbhani', 'Pune', 'Raigad', 
     'Ratnagiri', 'Sangli', 'Satara', 'Sindhudurg', 'Solapur', 'Thane', 
     'Wardha', 'Washim', 'Yavatmal'
   ];
 
   const addAdmin = async () => {
     if (!newAdminEmail || !newAdminPassword || !newAdminDistrict) {
-      alert('Please provide email, password, and district.');
+      showPopup('error', 'Missing Information', 'Please provide email, password, and district.');
       return;
     }
     
@@ -80,7 +96,7 @@ const AdminsSection = ({ admins = [], refresh }) => {
       setNewAdminPassword('');
       setNewAdminDistrict('');
       refresh();
-      alert('Administrator created and authorized successfully!');
+      showPopup('success', 'Administrator Authorized', 'Administrator created and authorized successfully!');
     } catch (e) {
       console.error(e);
       let errorMsg = 'Error creating administrator. ';
@@ -90,7 +106,7 @@ const AdminsSection = ({ admins = [], refresh }) => {
       } else {
         errorMsg += e.message || 'Please check the console for details.';
       }
-      alert(errorMsg);
+      showPopup('error', 'Creation Failed', errorMsg);
     } finally {
       setAdding(false);
     }
@@ -98,7 +114,7 @@ const AdminsSection = ({ admins = [], refresh }) => {
 
   const updateAdmin = async () => {
     if (!newAdminDistrict) {
-      alert('Please select a district.');
+      showPopup('error', 'District Required', 'Please select a district.');
       return;
     }
     
@@ -115,10 +131,10 @@ const AdminsSection = ({ admins = [], refresh }) => {
       setNewAdminDistrict('');
       setEditingAdmin(null);
       refresh();
-      alert('Administrator profile updated successfully!');
+      showPopup('success', 'Profile Updated', 'Administrator profile updated successfully!');
     } catch (e) {
       console.error(e);
-      alert('Error updating administrator node.');
+      showPopup('error', 'Update Failed', 'Error updating administrator node.');
     } finally {
       setAdding(false);
     }
@@ -138,21 +154,27 @@ const AdminsSection = ({ admins = [], refresh }) => {
     setNewAdminPassword('');
   };
 
-  const removeAdmin = async (id) => {
-    if (confirm('Permanently revoke this user\'s administrative access?')) {
-      try {
-        const { error } = await supabase
-          .from('users')
-          .delete()
-          .eq('id', id);
+  const removeAdmin = (id) => {
+    showPopup(
+      'confirm',
+      'Revoke Admin Access',
+      "Are you sure you want to permanently revoke this user's administrative access?",
+      async () => {
+        try {
+          const { error } = await supabase
+            .from('users')
+            .delete()
+            .eq('id', id);
 
-        if (error) throw error;
-        refresh();
-      } catch (e) {
-        console.error(e);
-        alert('Error revoking administrator access.');
+          if (error) throw error;
+          refresh();
+          showPopup('success', 'Access Revoked', 'Administrator access has been revoked.');
+        } catch (e) {
+          console.error(e);
+          showPopup('error', 'Revoke Failed', 'Error revoking administrator access.');
+        }
       }
-    }
+    );
   };
 
   const filteredAdmins = admins.filter((a) => {
@@ -475,6 +497,94 @@ const AdminsSection = ({ admins = [], refresh }) => {
           </div>
         </div>
       </div>
+
+      {/* Custom Popup Modal rendered via Portal so it stays centered on viewport */}
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {popupModal.open && (
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="fixed inset-0 z-[9999] bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-4"
+                onClick={closePopup}
+              >
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.92, y: 12 }}
+                  animate={{ opacity: 1, scale: 1, y: 0 }}
+                  exit={{ opacity: 0, scale: 0.92, y: 12 }}
+                  transition={{ type: 'spring', damping: 25, stiffness: 320 }}
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-sm bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 text-center space-y-4"
+                >
+                  <div
+                    className={`w-14 h-14 mx-auto rounded-2xl flex items-center justify-center ${
+                      popupModal.type === 'success'
+                        ? 'bg-emerald-50 text-emerald-600 border border-emerald-200'
+                        : popupModal.type === 'confirm'
+                        ? 'bg-amber-50 text-amber-600 border border-amber-200'
+                        : 'bg-rose-50 text-rose-600 border border-rose-200'
+                    }`}
+                  >
+                    {popupModal.type === 'success' ? (
+                      <CheckCircle2 size={28} />
+                    ) : (
+                      <AlertCircle size={28} />
+                    )}
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <h3 className="text-base font-black text-slate-900 tracking-tight">
+                      {popupModal.title}
+                    </h3>
+                    <p className="text-xs font-medium text-slate-500 leading-relaxed">
+                      {popupModal.message}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 pt-2">
+                    {popupModal.type === 'confirm' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={closePopup}
+                          className="flex-1 py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 font-black text-xs uppercase tracking-wider rounded-xl transition-all"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const fn = popupModal.onConfirm;
+                            closePopup();
+                            if (fn) fn();
+                          }}
+                          className="flex-1 py-2.5 px-4 bg-rose-600 hover:bg-rose-700 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg shadow-rose-600/20 transition-all"
+                        >
+                          Revoke
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={closePopup}
+                        className={`w-full py-2.5 px-4 text-white font-black text-xs uppercase tracking-wider rounded-xl shadow-lg transition-all ${
+                          popupModal.type === 'success'
+                            ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20'
+                            : 'bg-slate-900 hover:bg-black shadow-slate-900/20'
+                        }`}
+                      >
+                        OK
+                      </button>
+                    )}
+                  </div>
+                </motion.div>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body
+        )}
     </div>
   );
 };

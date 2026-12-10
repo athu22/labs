@@ -3,6 +3,7 @@ import { supabase } from './supabase';
 import { getApiBaseUrl } from './apiConfig';
 
 const API_BASE = `${getApiBaseUrl()}/api/events`;
+const RENDER_API_BASE = 'https://labs-backend-ra23.onrender.com/api/events';
 
 const eventApi = axios.create({
   baseURL: API_BASE,
@@ -50,5 +51,27 @@ eventApi.interceptors.request.use(async (config) => {
 
   return config;
 });
+
+// Automatic fallback to Render backend if local server (port 5001) is not running
+eventApi.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    const config = error?.config;
+    if (
+      config &&
+      !config._retriedOnRender &&
+      !error.response &&
+      API_BASE !== RENDER_API_BASE
+    ) {
+      config._retriedOnRender = true;
+      config.baseURL = RENDER_API_BASE;
+      if (typeof config.url === 'string' && config.url.startsWith(API_BASE)) {
+        config.url = config.url.slice(API_BASE.length);
+      }
+      return eventApi.request(config);
+    }
+    return Promise.reject(error);
+  }
+);
 
 export default eventApi;

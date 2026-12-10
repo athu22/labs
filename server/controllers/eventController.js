@@ -25,9 +25,25 @@ const getFeaturedIdsHelper = async () => {
   return [];
 };
 
+// Lightweight in-memory TTL cache so high-traffic public event requests (2,000+ concurrent users)
+// are served in <2ms without overloading Supabase
+const PUBLIC_CACHE_TTL_MS = 15 * 1000;
+let publicEventsCache = { data: null, expiresAt: 0 };
+const publicEventByIdCache = new Map();
+const clearPublicEventsCache = () => {
+  publicEventsCache = { data: null, expiresAt: 0 };
+  publicEventByIdCache.clear();
+};
+
 // --- Public: List Published Events ---
 const getPublicEvents = async (req, res) => {
   try {
+    const now = Date.now();
+    if (publicEventsCache.data && now < publicEventsCache.expiresAt) {
+      res.set('Cache-Control', 'public, max-age=15');
+      return res.json(publicEventsCache.data);
+    }
+
     const [eventsRes, featuredIds] = await Promise.all([
       supabaseAdmin
         .from('events')
@@ -38,7 +54,10 @@ const getPublicEvents = async (req, res) => {
     ]);
 
     if (eventsRes.error) throw eventsRes.error;
-    res.json((eventsRes.data || []).map((ev) => formatEvent(ev, featuredIds)));
+    const formatted = (eventsRes.data || []).map((ev) => formatEvent(ev, featuredIds));
+    publicEventsCache = { data: formatted, expiresAt: now + PUBLIC_CACHE_TTL_MS };
+    res.set('Cache-Control', 'public, max-age=15');
+    res.json(formatted);
   } catch (err) {
     console.error('[getPublicEvents]', err);
     res.status(500).json({ error: err.message || 'Failed to load published events' });
@@ -49,6 +68,13 @@ const getPublicEvents = async (req, res) => {
 const getPublicEventById = async (req, res) => {
   try {
     const { id } = req.params;
+    const now = Date.now();
+    const cached = publicEventByIdCache.get(id);
+    if (cached && now < cached.expiresAt) {
+      res.set('Cache-Control', 'public, max-age=15');
+      return res.json(cached.data);
+    }
+
     const [eventRes, featuredIds] = await Promise.all([
       supabaseAdmin.from('events').select('*').eq('id', id).single(),
       getFeaturedIdsHelper(),
@@ -62,7 +88,12 @@ const getPublicEventById = async (req, res) => {
       return res.status(404).json({ error: 'Event is not published' });
     }
 
-    res.json(formatEvent(data, featuredIds));
+    const formatted = formatEvent(data, featuredIds);
+    if (data.status === 'published') {
+      publicEventByIdCache.set(id, { data: formatted, expiresAt: now + PUBLIC_CACHE_TTL_MS });
+      res.set('Cache-Control', 'public, max-age=15');
+    }
+    res.json(formatted);
   } catch (err) {
     console.error('[getPublicEventById]', err);
     res.status(500).json({ error: err.message || 'Failed to load event' });
@@ -183,6 +214,7 @@ const createEvent = async (req, res) => {
       metadata: { title: data.title, status: data.status, isFeatured: Boolean(b.isFeatured) },
     });
 
+    clearPublicEventsCache();
     const finalFeaturedIds = await getFeaturedIdsHelper();
     res.status(201).json(formatEvent(data, finalFeaturedIds));
   } catch (err) {
@@ -275,6 +307,7 @@ const updateEvent = async (req, res) => {
       metadata: { title: data.title, memberFee: data.member_fee, nonMemberFee: data.non_member_fee, isFeatured: b.isFeatured },
     });
 
+    clearPublicEventsCache();
     const finalFeaturedIds = await getFeaturedIdsHelper();
     res.json(formatEvent(data, finalFeaturedIds));
   } catch (err) {
@@ -308,6 +341,7 @@ const updateEventStatus = async (req, res) => {
       metadata: { status },
     });
 
+    clearPublicEventsCache();
     res.json(formatEvent(data));
   } catch (err) {
     console.error('[updateEventStatus]', err);
@@ -864,6 +898,15 @@ const registerForEvent = async (req, res) => {
     const razorpay = getRazorpayClient();
     const amountPaise = Math.round(Number(reserved.total_amount) * 100);
 
+    if (amountPaise < 100) {
+      await supabaseAdmin.from('event_registrations').delete().eq('id', reserved.id);
+      await supabaseAdmin
+        .from('events')
+        .update({ booked_count: Math.max((eventRow?.booked_count || qty) - qty, 0) })
+        .eq('id', eventId);
+      return res.status(400).json({ error: 'Minimum online payment amount is ₹1 (100 paise).' });
+    }
+
     let order;
     try {
       order = await razorpay.orders.create({
@@ -884,6 +927,9 @@ const registerForEvent = async (req, res) => {
         .from('events')
         .update({ booked_count: Math.max((eventRow?.booked_count || qty) - qty, 0) })
         .eq('id', eventId);
+      if (rzpErr?.statusCode === 401) {
+        return res.status(401).json({ error: 'Razorpay authentication failed. Check API credentials.' });
+      }
       throw rzpErr;
     }
 

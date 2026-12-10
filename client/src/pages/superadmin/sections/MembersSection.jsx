@@ -47,11 +47,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 import MembershipFormPDF from '../../../components/MembershipFormPDF';
 
 const MAHARASHTRA_DISTRICTS = [
-  'Ahmednagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana',
-  'Chandrapur', 'Chhatrapati Sambhajinagar', 'Dhule', 'Gadchiroli',
+  'Ahilyanagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana',
+  'Chandrapur', 'Chhatrapati Sambhajinagar', 'Dharashiv', 'Dhule', 'Gadchiroli',
   'Gondia', 'Hingoli', 'Jalgaon', 'Jalna', 'Kolhapur', 'Latur',
   'Mumbai City', 'Mumbai Suburban', 'Nagpur', 'Nanded', 'Nandurbar',
-  'Nashik', 'Osmanabad', 'Palghar', 'Parbhani', 'Pune', 'Raigad',
+  'Nashik', 'Navi Mumbai', 'Palghar', 'Parbhani', 'Pune', 'Raigad',
   'Ratnagiri', 'Sangli', 'Satara', 'Sindhudurg', 'Solapur', 'Thane',
   'Wardha', 'Washim', 'Yavatmal'
 ];
@@ -59,7 +59,17 @@ const MAHARASHTRA_DISTRICTS = [
 const MembersSection = ({ members = [], pending = [], refresh }) => {
   const [activeSubTab, setActiveSubTab] = useState('all'); // 'all' | 'approved' | 'pending' | 'districts'
   const [selectedDistrict, setSelectedDistrict] = useState('all');
+  const [expandedDistricts, setExpandedDistricts] = useState({});
   const [searchTerm, setSearchTerm] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 50;
+
+  const toggleDistrictExpand = (dist) => {
+    setExpandedDistricts((prev) => ({
+      ...prev,
+      [dist]: !prev[dist],
+    }));
+  };
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'cards'
   const [viewingReg, setViewingReg] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -94,12 +104,26 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
   const fetchMembersLocal = async () => {
     setLoadingLocal(true);
     try {
-      const { data, error } = await supabase
-        .from('registrations')
-        .select('*')
-        .order('created_at', { ascending: false });
+      const pageSize = 1000;
+      const seen = new Map();
+      let from = 0;
+      while (true) {
+        const { data: batch, error } = await supabase
+          .from('registrations')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, from + pageSize - 1);
 
-      if (error) throw error;
+        if (error) throw error;
+        if (!batch || batch.length === 0) break;
+        for (const row of batch) {
+          if (row?.id && !seen.has(row.id)) seen.set(row.id, row);
+        }
+        if (batch.length < pageSize) break;
+        from += pageSize;
+      }
+      const data = Array.from(seen.values());
       const normalized = (data || []).map((reg) => ({
         ...reg,
         fullName:
@@ -231,13 +255,18 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     if (!selectedMemberIds || selectedMemberIds.length === 0) return;
     setDeleting(true);
     try {
-      const { error } = await supabase
-        .from('registrations')
-        .delete()
-        .in('id', selectedMemberIds);
+      const chunkSize = 25;
+      for (let i = 0; i < selectedMemberIds.length; i += chunkSize) {
+        const chunk = selectedMemberIds.slice(i, i + chunkSize);
+        const { error } = await supabase
+          .from('registrations')
+          .delete()
+          .in('id', chunk);
 
-      if (error) throw error;
+        if (error) throw error;
+      }
 
+      setLocalMembers((prev) => prev.filter((m) => !selectedMemberIds.includes(m.id)));
       if (viewingReg && selectedMemberIds.includes(viewingReg.id)) {
         setViewingReg(null);
       }
@@ -308,7 +337,6 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
         profile_photo: formData.profilePhoto.trim() || null,
         registration_no: memId,
         membership_id: memId,
-        member_type: 'old',
         status: 'approved',
         approved_at: new Date().toISOString(),
         created_at: new Date().toISOString(),
@@ -371,9 +399,11 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
   const normalizeExcelRow = (row, defaultDistrict) => {
     const getVal = (...keys) => {
       for (const k of keys) {
-        const cleanK = k.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+        const cleanK = k.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+        if (!cleanK) continue;
         for (const rowKey of Object.keys(row)) {
-          const cleanRowKey = rowKey.replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+          const cleanRowKey = rowKey.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
+          if (!cleanRowKey) continue;
           if (cleanRowKey === cleanK) {
             const v = row[rowKey];
             return v !== undefined && v !== null ? String(v).trim() : '';
@@ -383,10 +413,16 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
       return '';
     };
 
+    const isNoiseValue = (val) => {
+      if (!val) return true;
+      const lower = String(val).trim().toLowerCase();
+      return ['eligible', 'not eligible', 'male', 'female', 'yes', 'no', 'na', 'n/a', '-'].includes(lower);
+    };
+
     // 1. Membership ID / Registration Number
     const memberId = getVal(
       'membership no', 'membershipno', 'membership_no', 'membership id', 'member id',
-      'registration no', 'reg no', 'membership_id', 'registration_no', 'id',
+      'registration no', 'reg no', 'membership_id', 'registration_no',
       'सदस्यता क्रमांक', 'नोंदणी क्रमांक'
     );
 
@@ -412,24 +448,82 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
       fullName = [firstName, fatherName, surname].filter(Boolean).join(' ');
     }
 
-    // 3. Mobile / Number
-    const phoneRaw = getVal('number', 'mobilenumber', 'mobile', 'phone', 'phonenumber', 'contact', 'मोबाईल', 'मोबाईल क्र');
-    const phone = phoneRaw ? phoneRaw.replace(/\D/g, '').slice(-10) : '';
+    // 3. Mobile / Number (must be a valid 10-digit phone number, never 2-digit Age)
+    const extractValidPhone = (raw) => {
+      if (!raw) return '';
+      const digits = String(raw).replace(/\D/g, '');
+      if (digits.length >= 10) {
+        const last10 = digits.slice(-10);
+        if (/^[6-9]\d{9}$/.test(last10)) return last10;
+        return last10;
+      }
+      return '';
+    };
 
-    // 4. Gmail / Email
-    const email = getVal('gmail', 'email', 'emailid', 'mail', 'email address', 'ईमेल') || null;
+    const phoneRaw = getVal('number', 'mobilenumber', 'mobile', 'mobile no', 'phone', 'phonenumber', 'phone no', 'contact', 'contact no', 'मोबाईल', 'मोबाईल क्र');
+    let phone = extractValidPhone(phoneRaw);
+    if (!phone) {
+      // Fallback: scan row values for a 10-digit Indian mobile number
+      for (const val of Object.values(row)) {
+        const candidate = String(val || '').replace(/\D/g, '');
+        if (candidate.length >= 10 && candidate.length <= 12) {
+          const last10 = candidate.slice(-10);
+          if (/^[6-9]\d{9}$/.test(last10)) {
+            phone = last10;
+            break;
+          }
+        }
+      }
+    }
+
+    // 4. Gmail / Email (must be a valid email address)
+    const emailRaw = getVal('gmail', 'email', 'emailid', 'mail', 'email address', 'ईमेल');
+    const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailRaw) ? emailRaw : null;
 
     // 5. Territory & Address
-    const rowDistrict = getVal('district', 'जिल्हा');
-    const finalDistrict = rowDistrict || defaultDistrict || 'Kolhapur';
-    const address = getVal('add', 'address', 'full address', 'पत्ता') || finalDistrict;
-    const taluka = getVal('taluka', 'तालुका');
-    const city = getVal('city', 'village', 'गाव', 'शहर') || finalDistrict;
-    const pincode = getVal('pincode', 'pin code', 'pin', 'पिन कोड');
+    const resolveDistrictName = (raw) => {
+      if (!raw || isNoiseValue(raw)) return '';
+      const clean = String(raw).trim();
+      const lower = clean.toLowerCase();
+      if (lower === 'ahmednagar' || lower === 'ahamadnagar' || lower === 'a.nagar' || lower === 'anagar') return 'Ahilyanagar';
+      if (lower === 'osmanabad') return 'Dharashiv';
+      if (lower === 'aurangabad') return 'Chhatrapati Sambhajinagar';
+      if (lower.includes('navi mumbai') || lower === 'navimumbai') return 'Navi Mumbai';
+      if (lower === 'mumbai') return 'Mumbai City';
+      const exact = MAHARASHTRA_DISTRICTS.find((d) => d.toLowerCase() === lower);
+      if (exact) return exact;
+      const partial = MAHARASHTRA_DISTRICTS.find(
+        (d) => lower.includes(d.toLowerCase()) || d.toLowerCase().includes(lower)
+      );
+      return partial || clean;
+    };
+
+    const rawRowDistrict = getVal('district', 'dist', 'district name', 'territory', 'chapter', 'जिल्हा');
+    const resolvedRowDistrict = resolveDistrictName(rawRowDistrict);
+    const rawAddress = getVal('add', 'address', 'full address', 'location', 'पत्ता');
+    const rawCity = getVal('city', 'village', 'गाव', 'शहर');
+    const fallbackDistrictFromCityOrAddr = !resolvedRowDistrict
+      ? resolveDistrictName(rawCity) || resolveDistrictName(rawAddress)
+      : '';
+
+    const detectedRowDistrict = resolvedRowDistrict || fallbackDistrictFromCityOrAddr || '';
+    const finalDistrict =
+      defaultDistrict === 'auto'
+        ? detectedRowDistrict || 'Unassigned'
+        : defaultDistrict || 'Kolhapur';
+
+    const address = !isNoiseValue(rawAddress) ? rawAddress : finalDistrict;
+    const rawTaluka = getVal('taluka', 'तालुका');
+    const taluka = !isNoiseValue(rawTaluka) ? rawTaluka : '';
+    const city = !isNoiseValue(rawCity) ? rawCity : finalDistrict;
+    const rawPincode = getVal('pincode', 'pin code', 'pin', 'पिन कोड');
+    const pincode = /^\d{6}$/.test(rawPincode) ? rawPincode : '';
 
     // 6. Professional & Metadata
-    const organization = getVal('lab name', 'lab', 'laboratory', 'organization', 'company', 'लॅबचे नाव') || 'Clinical Laboratory';
-    const qualification = getVal('qualification', 'degree', 'शिक्षण') || 'DMLT';
+    const rawOrg = getVal('lab name', 'lab', 'laboratory', 'organization', 'company', 'लॅबचे नाव');
+    const organization = !isNoiseValue(rawOrg) ? rawOrg : 'Clinical Laboratory';
+    const rawQual = getVal('qualification', 'degree', 'शिक्षण');
+    const qualification = !isNoiseValue(rawQual) ? rawQual : 'DMLT';
     const gender = getVal('grander', 'gender', 'sex', 'लिंग');
     const age = getVal('age', 'वय');
     const validUpto = getVal('valid up to', 'validupto', 'validity', 'expiry');
@@ -444,6 +538,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
       phone: phone || null,
       email: email || null,
       district: finalDistrict,
+      detectedRowDistrict,
       address,
       taluka,
       city,
@@ -461,17 +556,25 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     setImportDistrict(newDist);
     if (importPreviewData && importPreviewData.length > 0) {
       setImportPreviewData((prev) =>
-        prev.map((item) => ({
-          ...item,
-          district: item.district === importDistrict || !item.district ? newDist : item.district,
-        }))
+        prev.map((item) => {
+          const updatedDist =
+            newDist === 'auto'
+              ? item.detectedRowDistrict || 'Unassigned'
+              : newDist;
+          return {
+            ...item,
+            district: updatedDist,
+            city: !item.city || item.city === item.district ? updatedDist : item.city,
+            address: !item.address || item.address === item.district ? updatedDist : item.address,
+          };
+        })
       );
     }
   };
 
   // Generates exact format matching user screenshot: KOLHAPUR.xlsx
   const handleDownloadSampleTemplate = () => {
-    const target = importDistrict || 'Kolhapur';
+    const target = importDistrict === 'auto' ? 'Kolhapur' : importDistrict || 'Kolhapur';
     const districtUpper = target.toUpperCase();
 
     // District code prefix for Membership No.
@@ -602,10 +705,8 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
           if (found) detectedDist = found;
         }
 
-        const effectiveDistrict = detectedDist || importDistrict || 'Kolhapur';
-        if (detectedDist && detectedDist !== importDistrict) {
-          setImportDistrict(detectedDist);
-        }
+        // Always use the district selected by the admin in the dropdown
+        const effectiveDistrict = importDistrict || detectedDist || 'Kolhapur';
 
         const rawHeaders = (rows[headerRowIdx] || []).map((h) => String(h || '').trim());
 
@@ -658,6 +759,10 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     try {
       const recordsToInsert = importPreviewData.map((m) => {
         const memId = (m.membershipId || `OLD-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 1000)}`).trim();
+        const resolvedDist =
+          importDistrict === 'auto'
+            ? m.district || m.detectedRowDistrict || 'Unassigned'
+            : importDistrict || m.district;
         return {
           full_name: m.fullName,
           first_name: m.firstName,
@@ -665,16 +770,15 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
           surname: m.surname,
           phone: m.phone,
           email: m.email,
-          district: m.district || importDistrict,
+          district: resolvedDist,
           taluka: m.taluka,
-          city: m.city || m.district || importDistrict,
+          city: m.city || resolvedDist,
           organization: m.organization || 'Clinical Laboratory',
           qualification: m.qualification || 'DMLT',
-          address: m.address || m.district || importDistrict,
+          address: m.address || resolvedDist,
           pincode: m.pincode,
           registration_no: memId,
           membership_id: memId,
-          member_type: 'old',
           status: 'approved',
           approved_at: new Date().toISOString(),
           created_at: new Date().toISOString(),
@@ -683,6 +787,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
 
       const chunkSize = 25;
       let totalInserted = 0;
+      let skippedCount = 0;
 
       for (let i = 0; i < recordsToInsert.length; i += chunkSize) {
         const chunk = recordsToInsert.slice(i, i + chunkSize);
@@ -705,12 +810,37 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
           break;
         }
 
-        if (lastErr) throw lastErr;
-        totalInserted += chunk.length;
-        setImportProgress({ current: totalInserted, total: recordsToInsert.length });
+        if (!lastErr) {
+          totalInserted += chunk.length;
+        } else {
+          // Chunk failed (e.g. duplicate ID or bad row) -> fall back to row-by-row insert so valid rows still succeed
+          for (const row of chunk) {
+            const { error: rowErr } = await supabase.from('registrations').insert([row]);
+            if (!rowErr) {
+              totalInserted += 1;
+            } else {
+              skippedCount += 1;
+              console.warn('[handleExecuteImport] Skipped row:', row.full_name, row.registration_no, rowErr.message);
+            }
+          }
+        }
+        setImportProgress({ current: totalInserted + skippedCount, total: recordsToInsert.length });
       }
 
-      setImportSuccess(`Successfully imported ${totalInserted} members into ${importDistrict} district chapter!`);
+      if (totalInserted === 0 && skippedCount > 0) {
+        throw new Error(`All ${skippedCount} rows were skipped (possible duplicate Member IDs or invalid data).`);
+      }
+
+      const targetLabel =
+        importDistrict === 'auto'
+          ? 'their respective districts'
+          : `${importDistrict} district chapter`;
+
+      setImportSuccess(
+        skippedCount > 0
+          ? `Imported ${totalInserted} members into ${targetLabel} (${skippedCount} duplicate/invalid skipped).`
+          : `Successfully imported ${totalInserted} members into ${targetLabel}!`
+      );
       setTimeout(() => {
         setIsImportModalOpen(false);
         setImportPreviewData([]);
@@ -782,8 +912,23 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
       }
 
       return true;
-    });
+    }).sort((a, b) =>
+      (a.fullName || '').trim().localeCompare((b.fullName || '').trim(), undefined, {
+        sensitivity: 'base',
+      })
+    );
   }, [localMembers, activeSubTab, selectedDistrict, searchTerm]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeSubTab, selectedDistrict, searchTerm]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredMembers.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedMembers = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredMembers.slice(start, start + PAGE_SIZE);
+  }, [filteredMembers, safePage]);
 
   // Export to CSV
   const handleExportCSV = () => {
@@ -1161,15 +1306,26 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
           )}
         </div>
       ) : activeSubTab === 'districts' ? (
-        /* District-wise Grouped View */
-        <div className="space-y-5">
-          {activeDistrictsList.map((dist) => {
-            const distMembers = localMembers.filter((m) => (m.district || '').toLowerCase() === dist.toLowerCase());
+        /* District-wise Grouped Dropdown View */
+        <div className="space-y-4">
+          {(selectedDistrict !== 'all' ? [selectedDistrict] : activeDistrictsList).map((dist) => {
+            const distMembers = filteredMembers.filter(
+              (m) => (m.district || '').toLowerCase() === dist.toLowerCase()
+            );
+            const isExpanded =
+              selectedDistrict !== 'all' ||
+              Boolean(searchTerm.trim()) ||
+              Boolean(expandedDistricts[dist]);
+
             return (
-              <div key={dist} className="bg-white border border-slate-200/90 rounded-3xl p-6 shadow-sm space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div key={dist} className="bg-white border border-slate-200/90 rounded-3xl overflow-hidden shadow-sm transition-all">
+                <button
+                  type="button"
+                  onClick={() => toggleDistrictExpand(dist)}
+                  className="w-full flex items-center justify-between p-5 sm:p-6 text-left hover:bg-slate-50/80 transition-colors"
+                >
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-primary-100 text-primary-700 flex items-center justify-center font-bold">
+                    <div className="w-9 h-9 rounded-xl bg-primary-100 text-primary-700 flex items-center justify-center font-bold shrink-0">
                       <MapPin size={18} />
                     </div>
                     <div>
@@ -1179,46 +1335,61 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                       </p>
                     </div>
                   </div>
-                  <span className="px-3 py-1 bg-primary-50 text-primary-700 font-black text-xs rounded-xl border border-primary-200/60">
-                    {distMembers.length} Members
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {distMembers.map((member) => (
-                    <div
-                      key={member.id}
-                      onClick={() => setViewingReg(member)}
-                      className="p-3.5 bg-slate-50/70 hover:bg-white border border-slate-200/80 hover:border-primary-400 rounded-2xl cursor-pointer hover:shadow-md transition-all space-y-1.5 group"
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="px-2 py-0.5 bg-indigo-50 border border-indigo-200 text-indigo-700 font-mono font-black text-[10px] rounded-md">
-                          {member.membershipId || member.registrationNo || 'NO-ID'}
-                        </span>
-                        <span
-                          className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${
-                            member.status === 'approved'
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
-                          }`}
-                        >
-                          {member.status}
-                        </span>
-                      </div>
-                      <h4 className="font-black text-xs text-slate-900 group-hover:text-primary-600 transition-colors truncate">
-                        {member.fullName}
-                      </h4>
-                      <p className="text-[11px] font-semibold text-slate-500 truncate flex items-center gap-1.5">
-                        <Building size={11} className="text-slate-400 shrink-0" />
-                        {member.organization || 'Clinical Lab'}
-                      </p>
-                      <p className="text-[11px] font-semibold text-slate-500 flex items-center gap-1.5">
-                        <Phone size={11} className="text-slate-400 shrink-0" />
-                        {member.phone || '—'}
-                      </p>
+                  <div className="flex items-center gap-3">
+                    <span className="px-3 py-1 bg-primary-50 text-primary-700 font-black text-xs rounded-xl border border-primary-200/60">
+                      {distMembers.length} Members
+                    </span>
+                    <div className={`w-8 h-8 rounded-xl bg-slate-100 flex items-center justify-center text-slate-600 transition-transform duration-200 ${isExpanded ? 'rotate-180 bg-primary-50 text-primary-600' : ''}`}>
+                      <ChevronDown size={18} />
                     </div>
-                  ))}
-                </div>
+                  </div>
+                </button>
+
+                {isExpanded && (
+                  <div className="px-5 sm:px-6 pb-6 pt-2 border-t border-slate-100">
+                    {distMembers.length === 0 ? (
+                      <p className="text-xs text-slate-400 font-medium py-4 text-center">
+                        No members found in {dist} matching the current filter.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-2">
+                        {distMembers.map((member) => (
+                          <div
+                            key={member.id}
+                            onClick={() => setViewingReg(member)}
+                            className="p-3.5 bg-slate-50/70 hover:bg-white border border-slate-200/80 hover:border-primary-400 rounded-2xl cursor-pointer hover:shadow-md transition-all space-y-1.5 group"
+                          >
+                            <div className="flex items-center justify-between">
+                              <span className="px-2 py-0.5 bg-indigo-50 border border-indigo-200 text-indigo-700 font-mono font-black text-[10px] rounded-md">
+                                {member.membershipId || member.registrationNo || 'NO-ID'}
+                              </span>
+                              <span
+                                className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${
+                                  member.status === 'approved'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-amber-100 text-amber-800'
+                                }`}
+                              >
+                                {member.status}
+                              </span>
+                            </div>
+                            <h4 className="font-black text-xs text-slate-900 group-hover:text-primary-600 transition-colors truncate">
+                              {member.fullName}
+                            </h4>
+                            <p className="text-[11px] font-semibold text-slate-500 truncate flex items-center gap-1.5">
+                              <Building size={11} className="text-slate-400 shrink-0" />
+                              {member.organization || 'Clinical Lab'}
+                            </p>
+                            <p className="text-[11px] font-semibold text-slate-500 flex items-center gap-1.5">
+                              <Phone size={11} className="text-slate-400 shrink-0" />
+                              {member.phone || '—'}
+                            </p>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -1292,7 +1463,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
-                    {filteredMembers.map((reg) => {
+                    {paginatedMembers.map((reg) => {
                       const isApproved = reg.status === 'approved';
                       const isPending = reg.status === 'pending' || reg.status === 'verified';
                       const isOld = reg.memberType === 'old';
@@ -1474,15 +1645,40 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                   </tbody>
                 </table>
               </div>
-              <div className="px-5 py-3 bg-slate-50 border-t border-slate-200/80 flex items-center justify-between text-[11px] font-bold text-slate-500">
-                <span>Showing {filteredMembers.length} of {totalMembersCount} Total Members</span>
-                <span>ACLAP State Database Verified</span>
+              <div className="px-5 py-3 bg-slate-50 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-3 text-[11px] font-bold text-slate-500">
+                <span>
+                  Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredMembers.length)} of {filteredMembers.length} (Total {totalMembersCount})
+                </span>
+                {totalPages > 1 && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={safePage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="px-3 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 transition-all"
+                    >
+                      Prev
+                    </button>
+                    <span className="text-slate-700 font-black">
+                      Page {safePage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      className="px-3 py-1 rounded-lg bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 transition-all"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ) : (
         /* Modern Compact Cards Grid */
+        <>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {filteredMembers.map((reg) => {
+          {paginatedMembers.map((reg) => {
             const isApproved = reg.status === 'approved';
             const isPending = reg.status === 'pending' || reg.status === 'verified';
             const isOld = reg.memberType === 'old';
@@ -1623,6 +1819,35 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
             );
           })}
         </div>
+        {totalPages > 1 && (
+          <div className="mt-5 px-5 py-3 bg-white border border-slate-200/80 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-slate-500">
+            <span>
+              Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredMembers.length)} of {filteredMembers.length} Members
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40 transition-all"
+              >
+                Prev
+              </button>
+              <span className="text-slate-800 font-black">
+                Page {safePage} / {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40 transition-all"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
+        </>
       )}
     </>
   )}
@@ -1685,17 +1910,32 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
 
                 {/* Step 1: Select District (CRITICAL USER REQUIREMENT!) */}
                 <div className="p-5 bg-gradient-to-r from-blue-50/80 to-indigo-50/80 border border-blue-200 rounded-2xl space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="text-xs font-black uppercase tracking-wider text-slate-800 flex items-center gap-2">
                       <MapPin size={16} className="text-blue-600" />
                       1. Select Target District for Import (जिल्हा निवडा) *
                     </label>
-                    <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
-                      Required
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleDistrictChangeForImport('auto')}
+                        className={`text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full border transition-all ${
+                          importDistrict === 'auto'
+                            ? 'bg-primary-600 text-white border-primary-600 shadow-sm'
+                            : 'bg-white text-primary-700 border-primary-300 hover:bg-primary-50'
+                        }`}
+                      >
+                        Mix District (Auto)
+                      </button>
+                      <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
+                        Required
+                      </span>
+                    </div>
                   </div>
                   <p className="text-[11px] font-medium text-slate-600">
-                    सर्व आयात केलेले सभासद या निवडलेल्या जिल्ह्यामध्ये नोंदवले जातील (जर एक्सेल मधील ओळीत वेगळा जिल्हा नसेल तर).
+                    {importDistrict === 'auto'
+                      ? 'मिक्स जिल्हा मोड चालू आहे: प्रत्येक सभासद एक्सेलमधील त्याच्या स्वतःच्या जिल्ह्याखाली नोंदवला जाईल.'
+                      : 'सर्व आयात केलेले सभासद या निवडलेल्या जिल्ह्यामध्ये नोंदवले जातील. मिक्स शीटसाठी "Mix District" निवडा.'}
                   </p>
                   <div className="pt-1">
                     <select
@@ -1703,6 +1943,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                       onChange={(e) => handleDistrictChangeForImport(e.target.value)}
                       className="w-full bg-white border border-blue-300 rounded-xl px-4 py-3 text-xs font-black text-slate-900 focus:border-primary-600 outline-none cursor-pointer shadow-sm"
                     >
+                      <option value="auto">Mix District (सर्व जिल्हे मिक्स — प्रत्येक सभासद त्याच्या जिल्ह्यात जाईल)</option>
                       {MAHARASHTRA_DISTRICTS.map((d) => (
                         <option key={d} value={d}>
                           {d} (महाराष्ट्र)
@@ -1904,7 +2145,10 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                     className="px-7 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-lg shadow-emerald-600/20 flex items-center gap-2 disabled:opacity-50 active:scale-95 transition-all"
                   >
                     {importing ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-                    <span>Import {importPreviewData.length > 0 ? `${importPreviewData.length} Members` : 'Excel'} to {importDistrict}</span>
+                    <span>
+                      Import {importPreviewData.length > 0 ? `${importPreviewData.length} Members` : 'Excel'}{' '}
+                      {importDistrict === 'auto' ? '(Mix Districts)' : `to ${importDistrict}`}
+                    </span>
                   </button>
                 </div>
               </div>
