@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import * as XLSX from 'xlsx';
 import eventApi from '../../../services/eventApi';
+import { getApiBaseUrl } from '../../../services/apiConfig';
 import { supabase } from '../../../services/supabase';
 import {
   Plus,
@@ -36,7 +37,13 @@ import { motion, AnimatePresence } from 'framer-motion';
 const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
   const [showAdd, setShowAdd] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [loadingStep, setLoadingStep] = useState('');
   const [editingId, setEditingId] = useState(null);
+
+  // Pre-warm Render backend while the admin fills out the event form
+  useEffect(() => {
+    fetch(`${getApiBaseUrl()}/`).catch(() => {});
+  }, []);
   const [imageFile, setImageFile] = useState(null);
   const [existingImageUrl, setExistingImageUrl] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
@@ -162,10 +169,12 @@ const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
     }
 
     setAdding(true);
+    setLoadingStep('');
     try {
       let imageUrl = existingImageUrl;
 
       if (imageFile) {
+        setLoadingStep('Uploading Banner...');
         const optimizedFile = await compressImage(imageFile, 1920, 0.8);
         const safeName = (optimizedFile.name || 'banner.jpg').replace(/[^a-zA-Z0-9._-]/g, '_');
         const filePath = `events/${Date.now()}_${safeName}`;
@@ -176,6 +185,8 @@ const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
         const { data: urlData } = supabase.storage.from('uploads').getPublicUrl(filePath);
         imageUrl = urlData.publicUrl;
       }
+
+      setLoadingStep(editingId ? 'Updating Event...' : 'Publishing Event...');
 
       const isMultiDay = Boolean(form.isMultiDay && form.eventEndDate && form.eventEndDate !== form.eventDate);
       const dateDisplay = isMultiDay ? `${form.eventDate} to ${form.eventEndDate}` : form.eventDate;
@@ -210,6 +221,7 @@ const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
       alert('Error saving event: ' + (e.response?.data?.error || e.message));
     } finally {
       setAdding(false);
+      setLoadingStep('');
     }
   };
 
@@ -857,7 +869,7 @@ const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
                 className="px-8 py-3 rounded-xl text-xs font-black uppercase tracking-wider text-white bg-primary-600 hover:bg-primary-500 transition-all shadow-md shadow-primary-600/30 flex items-center gap-2 active:scale-95 disabled:opacity-50"
               >
                 {adding ? <Loader2 className="animate-spin" size={15} /> : <Save size={15} />}
-                {editingId ? 'Save Changes' : 'Publish Smart Event'}
+                {adding && loadingStep ? loadingStep : (editingId ? 'Save Changes' : 'Publish Smart Event')}
               </button>
             </div>
           </motion.div>

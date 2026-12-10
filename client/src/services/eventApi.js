@@ -7,6 +7,7 @@ const RENDER_API_BASE = 'https://labs-backend-ra23.onrender.com/api/events';
 
 const eventApi = axios.create({
   baseURL: API_BASE,
+  timeout: 65000,
   headers: {
     'Content-Type': 'application/json',
   },

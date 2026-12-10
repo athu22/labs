@@ -427,7 +427,11 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     );
 
     // 2. Full Name & Parts
-    let fullName = getVal('name', 'fullname', 'full name', 'member name', 'नाव', 'सभासदाचे नाव');
+    let fullName = getVal(
+      'name', 'fullname', 'full name', 'member name', 'candidate name',
+      'applicant name', 'practitioner name', 'owner name', 'lab owner', 'dr name',
+      'नाव', 'सभासदाचे नाव', 'पूर्ण नाव'
+    );
     let firstName = getVal('first name', 'firstname', 'पहिले नाव');
     let fatherName = getVal('father name', 'fathername', 'middle name', 'वडिलांचे नाव');
     let surname = getVal('surname', 'last name', 'lastname', 'आडनाव');
@@ -531,8 +535,8 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
 
     return {
       membershipId: memberId,
-      fullName: fullName || 'Association Member',
-      firstName: firstName || (fullName ? fullName.split(' ')[0] : 'Member'),
+      fullName: fullName || '',
+      firstName: firstName || (fullName ? fullName.split(' ')[0] : ''),
       fatherName: fatherName || '',
       surname: surname || '',
       phone: phone || null,
@@ -570,6 +574,22 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
         })
       );
     }
+  };
+
+  // Browser-safe XLSX download helper (avoids Vite/Rolldown XLSX.writeFile interop issue)
+  const downloadWorkbook = (wb, filename) => {
+    const wbout = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+    const blob = new Blob([wbout], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // Generates exact format matching user screenshot: KOLHAPUR.xlsx
@@ -626,7 +646,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
 
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Sheet1');
-    XLSX.writeFile(wb, `${districtUpper}.xlsx`);
+    downloadWorkbook(wb, `${districtUpper}.xlsx`);
   };
 
   const handleExcelFileChange = (e) => {
@@ -643,101 +663,98 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
         const bstr = evt.target.result;
         const wb = XLSX.read(bstr, { type: 'binary' });
 
-        // Select first active sheet with cells
-        let ws = null;
-        let wsname = wb.SheetNames[0];
-        for (const sName of wb.SheetNames) {
-          const s = wb.Sheets[sName];
-          if (s && s['!ref']) {
-            ws = s;
-            wsname = sName;
-            break;
-          }
-        }
-        if (!ws) ws = wb.Sheets[wsname];
-
-        // 2D row array
-        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
-        if (!rows || rows.length === 0) {
-          setImportError('Uploaded Excel sheet is empty. Please add member rows.');
-          setImportPreviewData([]);
-          return;
-        }
-
-        // Dynamically detect header row index (scanning first 10 rows)
-        let headerRowIdx = -1;
-        for (let i = 0; i < Math.min(rows.length, 10); i++) {
-          const rowStr = (rows[i] || []).map((c) => String(c).toLowerCase().trim()).join(' ');
-          if (
-            (rowStr.includes('name') || rowStr.includes('नाव')) &&
-            (rowStr.includes('membership') || rowStr.includes('sr.no') || rowStr.includes('number') || rowStr.includes('no.'))
-          ) {
-            headerRowIdx = i;
-            break;
-          }
-        }
-
-        if (headerRowIdx === -1) {
-          headerRowIdx = rows[0] && rows[0].length >= 3 ? 0 : 1;
-        }
-
-        // Detect district from row 0 banner (e.g. 'KOLHAPUR DISTRICT') or filename
-        let detectedDist = '';
-        if (headerRowIdx > 0) {
-          for (let i = 0; i < headerRowIdx; i++) {
-            const text = (rows[i] || []).join(' ');
-            const match = text.match(/([a-zA-Z\s]+)\s+DISTRICT/i);
-            if (match) {
-              const matchedName = match[1].trim();
-              const found = MAHARASHTRA_DISTRICTS.find(
-                (d) => d.toLowerCase() === matchedName.toLowerCase()
-              );
-              if (found) detectedDist = found;
-            }
-          }
-        }
-
-        if (!detectedDist && file.name) {
+        // Detect district from filename if needed
+        let fileDetectedDist = '';
+        if (file.name) {
           const cleanName = file.name.replace(/\.[^/.]+$/, '').trim().toLowerCase();
           const found = MAHARASHTRA_DISTRICTS.find(
             (d) => cleanName.includes(d.toLowerCase()) || d.toLowerCase().includes(cleanName)
           );
-          if (found) detectedDist = found;
+          if (found) fileDetectedDist = found;
         }
 
-        // Always use the district selected by the admin in the dropdown
-        const effectiveDistrict = importDistrict || detectedDist || 'Kolhapur';
+        const allNormalized = [];
 
-        const rawHeaders = (rows[headerRowIdx] || []).map((h) => String(h || '').trim());
+        // Read ALL sheets in the workbook (supports both single-sheet & multi-district-tab workbooks)
+        for (const sName of wb.SheetNames) {
+          const ws = wb.Sheets[sName];
+          if (!ws || !ws['!ref']) continue;
 
-        const parsedRows = [];
-        for (let r = headerRowIdx + 1; r < rows.length; r++) {
-          const row = rows[r];
-          if (!row || row.length === 0 || row.every((c) => String(c || '').trim() === '')) continue;
-          const rowObj = {};
-          rawHeaders.forEach((h, colIdx) => {
-            rowObj[h] = row[colIdx] !== undefined ? String(row[colIdx]).trim() : '';
-          });
-          parsedRows.push(rowObj);
+          const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          if (!rows || rows.length === 0) continue;
+
+          // Dynamically detect header row index (scanning first 10 rows)
+          let headerRowIdx = -1;
+          for (let i = 0; i < Math.min(rows.length, 10); i++) {
+            const rowStr = (rows[i] || []).map((c) => String(c).toLowerCase().trim()).join(' ');
+            if (
+              (rowStr.includes('name') || rowStr.includes('नाव')) &&
+              (rowStr.includes('membership') || rowStr.includes('sr.no') || rowStr.includes('number') || rowStr.includes('no.') || rowStr.includes('district') || rowStr.includes('mobile') || rowStr.includes('phone'))
+            ) {
+              headerRowIdx = i;
+              break;
+            }
+          }
+
+          if (headerRowIdx === -1) {
+            headerRowIdx = rows[0] && rows[0].length >= 3 ? 0 : 1;
+          }
+
+          // Detect district from banner row or sheet tab name
+          let sheetDetectedDist = '';
+          if (headerRowIdx > 0) {
+            for (let i = 0; i < headerRowIdx; i++) {
+              const text = (rows[i] || []).join(' ');
+              const match = text.match(/([a-zA-Z\s]+)\s+DISTRICT/i);
+              if (match) {
+                const matchedName = match[1].trim();
+                const found = MAHARASHTRA_DISTRICTS.find(
+                  (d) => d.toLowerCase() === matchedName.toLowerCase()
+                );
+                if (found) sheetDetectedDist = found;
+              }
+            }
+          }
+          if (!sheetDetectedDist && sName) {
+            const cleanSheet = sName.trim().toLowerCase();
+            const foundSheet = MAHARASHTRA_DISTRICTS.find(
+              (d) => cleanSheet === d.toLowerCase() || cleanSheet.includes(d.toLowerCase())
+            );
+            if (foundSheet) sheetDetectedDist = foundSheet;
+          }
+
+          const effectiveDistrict =
+            importDistrict === 'auto'
+              ? 'auto'
+              : importDistrict || sheetDetectedDist || fileDetectedDist || 'Kolhapur';
+
+          const rawHeaders = (rows[headerRowIdx] || []).map((h) => String(h || '').trim());
+
+          for (let r = headerRowIdx + 1; r < rows.length; r++) {
+            const row = rows[r];
+            if (!row || row.length === 0 || row.every((c) => String(c || '').trim() === '')) continue;
+            const rowObj = {};
+            rawHeaders.forEach((h, colIdx) => {
+              rowObj[h] = row[colIdx] !== undefined ? String(row[colIdx]).trim() : '';
+            });
+            const norm = normalizeExcelRow(rowObj, effectiveDistrict);
+            if (importDistrict === 'auto' && (!norm.district || norm.district === 'Unassigned') && (sheetDetectedDist || fileDetectedDist)) {
+              norm.district = sheetDetectedDist || fileDetectedDist;
+              norm.detectedRowDistrict = norm.district;
+            }
+            if (norm.fullName && norm.fullName.trim().length > 1) {
+              allNormalized.push(norm);
+            }
+          }
         }
 
-        if (parsedRows.length === 0) {
-          setImportError('No member data rows found underneath the header row.');
+        if (allNormalized.length === 0) {
+          setImportError('No valid member records found. Please ensure "NAME" column exists.');
           setImportPreviewData([]);
           return;
         }
 
-        const normalized = parsedRows
-          .map((row) => normalizeExcelRow(row, effectiveDistrict))
-          .filter((item) => Boolean(item.fullName || item.membershipId));
-
-        if (normalized.length === 0) {
-          setImportError('No valid member records found. Please ensure "NAME" or "MEMBERSHIP NO." columns exist.');
-          setImportPreviewData([]);
-          return;
-        }
-
-        setImportPreviewData(normalized);
+        setImportPreviewData(allNormalized);
       } catch (err) {
         console.error('[handleExcelFileChange] Excel parsing error:', err);
         setImportError('Failed to parse Excel file. Please upload a valid .xlsx, .xls or .csv file.');
@@ -930,49 +947,89 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     return filteredMembers.slice(start, start + PAGE_SIZE);
   }, [filteredMembers, safePage]);
 
-  // Export to CSV
+  // Export to proper District-wise Excel (.xlsx)
   const handleExportCSV = () => {
     if (filteredMembers.length === 0) {
       alert('No members to export.');
       return;
     }
-    const headers = [
-      'Member ID / Reg No',
-      'Full Name',
-      'Mobile',
-      'Email',
-      'District',
-      'Taluka',
-      'City',
-      'Organization / Lab',
-      'Qualification',
-      'Member Type',
-      'Status',
-      'Created At',
-    ];
-    const rows = filteredMembers.map((m) => [
-      `"${m.membershipId || m.registrationNo || ''}"`,
-      `"${m.fullName || ''}"`,
-      `"${m.phone || ''}"`,
-      `"${m.email || ''}"`,
-      `"${m.district || ''}"`,
-      `"${m.taluka || ''}"`,
-      `"${m.city || ''}"`,
-      `"${m.organization || ''}"`,
-      `"${m.qualification || ''}"`,
-      `"${m.memberType || 'new'}"`,
-      `"${m.status || ''}"`,
-      `"${m.createdAt || ''}"`,
-    ]);
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `ACLAP_Members_${selectedDistrict}_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const buildSheetFromMembers = (list) => {
+      const sorted = [...list].sort((a, b) => {
+        const distCmp = (a.district || '').localeCompare(b.district || '', undefined, { sensitivity: 'base' });
+        if (distCmp !== 0) return distCmp;
+        return (a.fullName || '').localeCompare(b.fullName || '', undefined, { sensitivity: 'base' });
+      });
+
+      const headers = [
+        'SR.NO.',
+        'NAME',
+        'MEMBERSHIP NO.',
+        'DISTRICT',
+        'TALUKA',
+        'CITY',
+        'LAB / ORGANIZATION',
+        'NUMBER',
+        'GMAIL',
+        'QUALIFICATION',
+        'STATUS',
+      ];
+
+      const aoa = [
+        headers,
+        ...sorted.map((m, idx) => [
+          idx + 1,
+          m.fullName || '',
+          m.membershipId || m.registrationNo || '',
+          m.district || '',
+          m.taluka || '',
+          m.city || '',
+          m.organization || 'Clinical Laboratory',
+          m.phone || '',
+          m.email || '',
+          m.qualification || 'DMLT',
+          (m.status || '').toUpperCase(),
+        ]),
+      ];
+
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      ws['!cols'] = [
+        { wch: 8 },
+        { wch: 30 },
+        { wch: 20 },
+        { wch: 22 },
+        { wch: 16 },
+        { wch: 16 },
+        { wch: 26 },
+        { wch: 15 },
+        { wch: 28 },
+        { wch: 14 },
+        { wch: 12 },
+      ];
+      return ws;
+    };
+
+    const wb = XLSX.utils.book_new();
+    const mainSheetName = selectedDistrict === 'all' ? 'All Districts' : selectedDistrict.slice(0, 31);
+    XLSX.utils.book_append_sheet(wb, buildSheetFromMembers(filteredMembers), mainSheetName);
+
+    // When exporting all districts, also add separate district-wise sheets
+    if (selectedDistrict === 'all') {
+      const byDist = new Map();
+      for (const m of filteredMembers) {
+        const d = (m.district || 'Unassigned').trim() || 'Unassigned';
+        if (!byDist.has(d)) byDist.set(d, []);
+        byDist.get(d).push(m);
+      }
+      const sortedDists = Array.from(byDist.keys()).sort((a, b) => a.localeCompare(b));
+      for (const distName of sortedDists) {
+        const safeTab = distName.replace(/[\\/?*[\]:]/g, '').slice(0, 31) || 'District';
+        XLSX.utils.book_append_sheet(wb, buildSheetFromMembers(byDist.get(distName)), safeTab);
+      }
+    }
+
+    const fileLabel = selectedDistrict === 'all' ? 'All_Districts' : selectedDistrict.replace(/\s+/g, '_');
+    downloadWorkbook(wb, `ACLAP_Members_${fileLabel}_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
 
   const totalMembersCount = localMembers.length;
@@ -1019,10 +1076,10 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
               type="button"
               onClick={handleExportCSV}
               className="px-3.5 py-2.5 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 transition-all flex items-center gap-2 text-xs font-black"
-              title="Download CSV"
+              title="Download District-wise Excel (.xlsx)"
             >
               <FileSpreadsheet size={14} className="text-emerald-600" />
-              <span>Export CSV</span>
+              <span>Export Excel</span>
             </button>
 
             {/* Bulk Import Excel Button with District Selection */}
