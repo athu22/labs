@@ -361,20 +361,30 @@ const Home = () => {
 
   const fetchHomeData = async () => {
     try {
-      const { data: mainSnap } = await supabase.from('content').select('*').eq('id', 'main').single();
+      const [
+        { data: mainSnap },
+        { data: newsSnap },
+        { data: noticesSnap },
+        { count },
+        { data: eventsSnapInitial },
+      ] = await Promise.all([
+        supabase.from('content').select('*').eq('id', 'main').single(),
+        supabase.from('news').select('*').order('created_at', { ascending: false }).limit(3),
+        supabase.from('notices').select('*').order('created_at', { ascending: false }).limit(5),
+        supabase.from('registrations').select('*', { count: 'exact', head: true }),
+        supabase.from('events').select('*').eq('status', 'published').order('created_at', { ascending: false }),
+      ]);
+
       if (mainSnap) setContent({
         heroTitle: mainSnap.hero_title,
         heroSubtext: mainSnap.hero_subtext,
         memberCountOffset: mainSnap.member_count_offset
       });
 
-      const { data: newsSnap } = await supabase.from('news').select('*').order('created_at', { ascending: false }).limit(3);
       if (newsSnap) setNews(newsSnap.map(n => ({ ...n, createdAt: new Date(n.created_at) })));
 
-      const { data: noticesSnap } = await supabase.from('notices').select('*').order('created_at', { ascending: false }).limit(5);
       if (noticesSnap) setNotices(noticesSnap.map(n => ({ ...n, createdAt: new Date(n.created_at) })));
 
-      const { count } = await supabase.from('registrations').select('*', { count: 'exact', head: true });
       if (count !== null) setRealMemberCount(count);
 
       // 1. Read featured event IDs from content table banner_url
@@ -386,12 +396,8 @@ const Home = () => {
         } catch (_) {}
       }
 
-      // 2. Fetch published events
-      let { data: eventsSnap } = await supabase
-        .from('events')
-        .select('*')
-        .eq('status', 'published')
-        .order('created_at', { ascending: false });
+      // 2. Use published events
+      let eventsSnap = eventsSnapInitial;
 
       if (!eventsSnap || eventsSnap.length === 0) {
         const anySnap = await supabase

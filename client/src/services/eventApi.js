@@ -13,15 +13,17 @@ const eventApi = axios.create({
   },
 });
 
-eventApi.interceptors.request.use(async (config) => {
-  try {
-    const { data } = await supabase.auth.getSession();
-    const accessToken = data?.session?.access_token;
-    if (accessToken) {
-      config.headers.Authorization = `Bearer ${accessToken}`;
-    }
-  } catch {
-    // Ignore session fetch failure for public endpoints
+let cachedAccessToken = null;
+supabase.auth.getSession().then(({ data }) => {
+  cachedAccessToken = data?.session?.access_token || null;
+}).catch(() => {});
+supabase.auth.onAuthStateChange((_event, session) => {
+  cachedAccessToken = session?.access_token || null;
+});
+
+eventApi.interceptors.request.use((config) => {
+  if (cachedAccessToken) {
+    config.headers.Authorization = `Bearer ${cachedAccessToken}`;
   }
 
   try {
