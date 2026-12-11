@@ -279,15 +279,29 @@ const scanTicket = async (req, res) => {
     }
 
     // 3. Fetch existing activity completion records for this registration
-    const { data: activityRows } = await supabaseAdmin
-      .from('event_attendee_activities')
-      .select('*')
-      .eq('registration_id', reg.id);
+    const [{ data: activityRows }, { data: dinnerAuditRows }] = await Promise.all([
+      supabaseAdmin
+        .from('event_attendee_activities')
+        .select('*')
+        .eq('registration_id', reg.id),
+      supabaseAdmin
+        .from('event_audit_logs')
+        .select('created_at, actor_email')
+        .eq('registration_id', reg.id)
+        .eq('action', 'ACTIVITY_DINNER_COMPLETED')
+        .limit(1),
+    ]);
 
     const activitiesMap = {};
     (activityRows || []).forEach((act) => {
       activitiesMap[act.activity_type] = act;
     });
+    if (!activitiesMap.dinner && dinnerAuditRows && dinnerAuditRows.length > 0) {
+      activitiesMap.dinner = {
+        completed_at: dinnerAuditRows[0].created_at,
+        staff_email: dinnerAuditRows[0].actor_email || 'Staff',
+      };
+    }
 
     // Sync entry with ticket.ticket_status if already checked in previously
     const entryCompleted =
@@ -317,6 +331,11 @@ const scanTicket = async (req, res) => {
         status: activitiesMap.lunch ? 'completed' : 'pending',
         completedAt: activitiesMap.lunch?.completed_at || null,
         completedBy: activitiesMap.lunch?.staff_email || activitiesMap.lunch?.completed_by || null,
+      },
+      dinner: {
+        status: activitiesMap.dinner ? 'completed' : 'pending',
+        completedAt: activitiesMap.dinner?.completed_at || null,
+        completedBy: activitiesMap.dinner?.staff_email || activitiesMap.dinner?.completed_by || null,
       },
     };
 
@@ -421,7 +440,7 @@ const recordActivity = async (req, res) => {
       return res.status(400).json({ error: 'ticketId and activityType are required.' });
     }
 
-    const validActivities = ['entry', 'welcome_kit', 'breakfast', 'lunch'];
+    const validActivities = ['entry', 'welcome_kit', 'breakfast', 'lunch', 'dinner'];
     if (!validActivities.includes(activityType)) {
       return res.status(400).json({ error: `Invalid activityType. Must be one of: ${validActivities.join(', ')}` });
     }
@@ -452,6 +471,7 @@ const recordActivity = async (req, res) => {
     if (activityType === 'welcome_kit' && permissions.canDistributeWelcomeKit) isAuthorized = true;
     if (activityType === 'breakfast' && permissions.canDistributeBreakfast) isAuthorized = true;
     if (activityType === 'lunch' && permissions.canDistributeLunch) isAuthorized = true;
+    if (activityType === 'dinner' && (permissions.canDistributeDinner ?? permissions.canDistributeLunch)) isAuthorized = true;
 
     if (!isAuthorized) {
       return res.status(403).json({
@@ -459,16 +479,38 @@ const recordActivity = async (req, res) => {
       });
     }
 
-    // 3. Execute atomic PostgreSQL RPC to record the activity
-    const { data: rpcResult, error: rpcErr } = await supabaseAdmin.rpc('record_attendee_activity', {
-      p_event_id: ticketRow.event_id,
-      p_ticket_id: ticketRow.id,
-      p_activity_type: activityType,
-      p_staff_id: req.user.id || req.user.email,
-      p_staff_email: req.user.email || 'Staff',
-    });
+    // 3. Execute atomic PostgreSQL RPC (or audit-log record for 'dinner')
+    let rpcResult = null;
+    if (activityType === 'dinner') {
+      const { data: existingDinner } = await supabaseAdmin
+        .from('event_audit_logs')
+        .select('created_at, actor_email')
+        .eq('registration_id', ticketRow.registration_id)
+        .eq('action', 'ACTIVITY_DINNER_COMPLETED')
+        .limit(1);
 
-    if (rpcErr) throw rpcErr;
+      if (existingDinner && existingDinner.length > 0) {
+        return res.status(409).json({
+          success: false,
+          status: 'already_completed',
+          activityType,
+          error: 'DINNER has already been completed.',
+          completedAt: existingDinner[0].created_at,
+          completedBy: existingDinner[0].actor_email || 'Staff',
+        });
+      }
+      rpcResult = { result: 'success', completed_at: new Date().toISOString() };
+    } else {
+      const { data: rpcData, error: rpcErr } = await supabaseAdmin.rpc('record_attendee_activity', {
+        p_event_id: ticketRow.event_id,
+        p_ticket_id: ticketRow.id,
+        p_activity_type: activityType,
+        p_staff_id: req.user.id || req.user.email,
+        p_staff_email: req.user.email || 'Staff',
+      });
+      if (rpcErr) throw rpcErr;
+      rpcResult = rpcData;
+    }
 
     // Handle duplicate or already completed
     if (rpcResult?.result === 'already_completed') {
@@ -650,6 +692,7 @@ const getEventActivityDashboard = async (req, res) => {
     const kitSet = new Set();
     const breakfastSet = new Set();
     const lunchSet = new Set();
+    const dinnerSet = new Set();
 
     activities.forEach((a) => {
       if (a.activity_type === 'entry') entrySet.add(a.registration_id);
@@ -658,10 +701,22 @@ const getEventActivityDashboard = async (req, res) => {
       if (a.activity_type === 'lunch') lunchSet.add(a.registration_id);
     });
 
+    try {
+      const { data: dinnerLogs } = await supabaseAdmin
+        .from('event_audit_logs')
+        .select('registration_id')
+        .eq('event_id', eventId)
+        .eq('action', 'ACTIVITY_DINNER_COMPLETED');
+      (dinnerLogs || []).forEach((d) => {
+        if (d.registration_id) dinnerSet.add(d.registration_id);
+      });
+    } catch (_) {}
+
     const entryCheckedIn = entrySet.size;
     const kitsDistributed = kitSet.size;
     const breakfastCollected = breakfastSet.size;
     const lunchCollected = lunchSet.size;
+    const dinnerCollected = dinnerSet.size;
 
     const waStats = {
       total: waLogs.length,
@@ -697,6 +752,12 @@ const getEventActivityDashboard = async (req, res) => {
         completed: lunchCollected,
         pending: Math.max(totalConfirmed - lunchCollected, 0),
         rate: totalConfirmed > 0 ? Math.round((lunchCollected / totalConfirmed) * 100) : 0,
+      },
+      dinner: {
+        totalRequired: totalConfirmed,
+        completed: dinnerCollected,
+        pending: Math.max(totalConfirmed - dinnerCollected, 0),
+        rate: totalConfirmed > 0 ? Math.round((dinnerCollected / totalConfirmed) * 100) : 0,
       },
       whatsapp: waStats,
     };

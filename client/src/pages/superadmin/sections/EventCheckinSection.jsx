@@ -23,6 +23,8 @@ import {
   ShieldCheck,
   Lock,
   Clock,
+  Moon,
+  Check,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -36,7 +38,13 @@ const EventCheckinSection = () => {
   const [recentActivities, setRecentActivities] = useState([]);
   const [cameraActive, setCameraActive] = useState(false);
   const [scannerError, setScannerError] = useState('');
-  const [activeCounterFilter, setActiveCounterFilter] = useState('all'); // 'all', 'entry', 'welcome_kit', 'breakfast', 'lunch'
+  const [activeCounterFilter, setActiveCounterFilter] = useState('all'); // 'all', 'entry', 'welcome_kit', 'breakfast', 'lunch', 'dinner'
+  const [selectedQuickItems, setSelectedQuickItems] = useState({
+    welcome_kit: false,
+    lunch: false,
+    dinner: false,
+  });
+  const [submittingQuick, setSubmittingQuick] = useState(false);
 
   // Fetch staff events & initial recent activities
   useEffect(() => {
@@ -129,6 +137,7 @@ const EventCheckinSection = () => {
 
       const res = await eventApi.post('/checkin/scan', payload);
       setScanResult(res.data);
+      setSelectedQuickItems({ welcome_kit: false, lunch: false, dinner: false });
     } catch (err) {
       console.error('[handleScanPayload]', err);
       setScanResult({
@@ -204,6 +213,65 @@ const EventCheckinSection = () => {
     }
   };
 
+  // Batch submit ticked Welcome Kit / Lunch / Dinner items
+  const handleQuickSubmit = async () => {
+    if (!scanResult?.details?.ticketId || submittingQuick) return;
+    const toSubmit = ['welcome_kit', 'lunch', 'dinner'].filter(
+      (key) => selectedQuickItems[key] && activities[key]?.status !== 'completed'
+    );
+    if (toSubmit.length === 0) {
+      alert('कृपया किमान एक पर्याय (Welcome Kit, Lunch किंवा Dinner) टिक करा.');
+      return;
+    }
+
+    setSubmittingQuick(true);
+    try {
+      const updatedActivities = { ...(scanResult.details.activities || {}) };
+      const completedNames = [];
+      for (const activityType of toSubmit) {
+        try {
+          const res = await eventApi.post('/activities/record', {
+            ticketId: scanResult.details.ticketId,
+            activityType,
+          });
+          updatedActivities[activityType] = {
+            status: 'completed',
+            completedAt: res.data?.completedAt || new Date().toISOString(),
+            completedBy: 'You (Just now)',
+          };
+          completedNames.push(activityType.replace('_', ' ').toUpperCase());
+        } catch (err) {
+          if (err.response?.data?.status === 'already_completed') {
+            updatedActivities[activityType] = {
+              status: 'completed',
+              completedAt: err.response.data.completedAt,
+              completedBy: err.response.data.completedBy,
+            };
+          } else {
+            throw err;
+          }
+        }
+      }
+
+      setScanResult({
+        ...scanResult,
+        details: {
+          ...scanResult.details,
+          activities: updatedActivities,
+        },
+      });
+      setSelectedQuickItems({ welcome_kit: false, lunch: false, dinner: false });
+      fetchRecentActivities();
+      if (completedNames.length > 0) {
+        alert(`यशस्वीरीत्या नोंदवले: ${completedNames.join(', ')}`);
+      }
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to submit selected items.');
+    } finally {
+      setSubmittingQuick(false);
+    }
+  };
+
   const details = scanResult?.details;
   const activities = details?.activities || {};
   const perms = details?.permissions || {};
@@ -257,6 +325,18 @@ const EventCheckinSection = () => {
       completedAt: activities.lunch?.completedAt,
       completedBy: activities.lunch?.completedBy,
       color: 'orange',
+    },
+    {
+      key: 'dinner',
+      title: 'Dinner Distribution',
+      icon: <Moon size={20} />,
+      btnLabel: 'Mark Dinner Given',
+      completedLabel: 'Dinner Already Collected',
+      canPerform: perms.canDistributeLunch !== false,
+      status: activities.dinner?.status || 'pending',
+      completedAt: activities.dinner?.completedAt,
+      completedBy: activities.dinner?.completedBy,
+      color: 'indigo',
     },
   ];
 
@@ -315,6 +395,7 @@ const EventCheckinSection = () => {
           { id: 'welcome_kit', label: 'Welcome Kit Desk', icon: <Gift size={13} /> },
           { id: 'breakfast', label: 'Breakfast Counter', icon: <Coffee size={13} /> },
           { id: 'lunch', label: 'Lunch Counter', icon: <Utensils size={13} /> },
+          { id: 'dinner', label: 'Dinner Counter', icon: <Moon size={13} /> },
         ].map((counter) => (
           <button
             key={counter.id}
@@ -545,12 +626,88 @@ const EventCheckinSection = () => {
                 <div className="space-y-4 pt-2">
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-black uppercase tracking-widest text-slate-700">
-                      Independent Activity Operations
+                      Quick Tick & Submit (Welcome Kit / Lunch / Dinner)
                     </h3>
                     <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-                      Single QR • Independent State Tracking
+                      Tick & Submit
                     </span>
                   </div>
+
+                  {/* Tick & Submit Box right below attendee name */}
+                  {(scanResult.status === 'valid' ||
+                    (scanResult.status === 'different_event' &&
+                      (details?.ticketStatus === 'active' || details?.paymentStatus === 'paid'))) && (
+                    <div className="p-4 sm:p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {[
+                          { key: 'welcome_kit', label: 'Welcome Kit', icon: <Gift size={16} className="text-blue-600" /> },
+                          { key: 'lunch', label: 'Lunch', icon: <Utensils size={16} className="text-orange-600" /> },
+                          { key: 'dinner', label: 'Dinner', icon: <Moon size={16} className="text-indigo-600" /> },
+                        ].map((item) => {
+                          const alreadyDone = activities[item.key]?.status === 'completed';
+                          const isChecked = alreadyDone || Boolean(selectedQuickItems[item.key]);
+                          return (
+                            <label
+                              key={item.key}
+                              className={`flex items-center justify-between gap-2 p-3.5 rounded-xl border transition-all cursor-pointer ${
+                                alreadyDone
+                                  ? 'bg-emerald-50 border-emerald-200 cursor-default'
+                                  : isChecked
+                                  ? 'bg-primary-50 border-primary-400 shadow-sm'
+                                  : 'bg-white border-slate-200 hover:border-slate-300'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2.5">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  disabled={alreadyDone || submittingQuick}
+                                  onChange={(e) =>
+                                    setSelectedQuickItems((prev) => ({
+                                      ...prev,
+                                      [item.key]: e.target.checked,
+                                    }))
+                                  }
+                                  className="w-4 h-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500 cursor-pointer accent-primary-600"
+                                />
+                                {item.icon}
+                                <span className="text-xs font-black text-slate-900">{item.label}</span>
+                              </div>
+                              {alreadyDone && (
+                                <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700">
+                                  Done
+                                </span>
+                              )}
+                            </label>
+                          );
+                        })}
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={
+                          submittingQuick ||
+                          !['welcome_kit', 'lunch', 'dinner'].some(
+                            (k) => selectedQuickItems[k] && activities[k]?.status !== 'completed'
+                          )
+                        }
+                        onClick={handleQuickSubmit}
+                        className="w-full py-3 px-5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-md shadow-primary-600/20 flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99] transition-all"
+                      >
+                        {submittingQuick ? (
+                          <>
+                            <Loader2 size={15} className="animate-spin" />
+                            <span>Submitting...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Check size={15} />
+                            <span>Submit Selected (सबमिट करा)</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  )}
 
                   <div className="grid sm:grid-cols-2 gap-4">
                     {visibleActivityConfigs.map((act) => {
