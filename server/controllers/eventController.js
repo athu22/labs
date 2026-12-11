@@ -1068,6 +1068,26 @@ const getTicketByCode = async (req, res) => {
       .single();
 
     if (ticketRow) {
+      const [{ data: actRows }, { data: dinnerRows }] = await Promise.all([
+        supabaseAdmin
+          .from('event_attendee_activities')
+          .select('activity_type, completed_at, staff_email')
+          .eq('registration_id', ticketRow.registration_id),
+        supabaseAdmin
+          .from('event_audit_logs')
+          .select('created_at, actor_email')
+          .eq('registration_id', ticketRow.registration_id)
+          .eq('action', 'ACTIVITY_DINNER_COMPLETED')
+          .limit(1),
+      ]);
+      const actMap = {};
+      (actRows || []).forEach((a) => { actMap[a.activity_type] = a; });
+      const activities = {
+        welcome_kit: { status: actMap.welcome_kit ? 'completed' : 'pending', completedAt: actMap.welcome_kit?.completed_at || null },
+        lunch: { status: actMap.lunch ? 'completed' : 'pending', completedAt: actMap.lunch?.completed_at || null },
+        dinner: { status: dinnerRows && dinnerRows.length > 0 ? 'completed' : 'pending', completedAt: dinnerRows?.[0]?.created_at || null },
+      };
+
       return res.json({
         type: 'confirmed_ticket',
         ticket: {
@@ -1080,6 +1100,7 @@ const getTicketByCode = async (req, res) => {
         },
         registration: ticketRow.event_registrations,
         event: formatEvent(ticketRow.events),
+        activities,
       });
     }
 

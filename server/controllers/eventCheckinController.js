@@ -505,8 +505,8 @@ const recordActivity = async (req, res) => {
         p_event_id: ticketRow.event_id,
         p_ticket_id: ticketRow.id,
         p_activity_type: activityType,
-        p_staff_id: req.user.id || req.user.email,
-        p_staff_email: req.user.email || 'Staff',
+        p_staff_id: req.user?.id || req.user?.email || 'venue-desk',
+        p_staff_email: req.user?.email || 'Venue Desk',
       });
       if (rpcErr) throw rpcErr;
       rpcResult = rpcData;
