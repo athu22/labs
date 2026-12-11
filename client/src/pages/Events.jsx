@@ -78,10 +78,23 @@ const Events = () => {
   }, []);
 
   const fetchEvents = async () => {
-    setLoading(true);
+    // Show cached events immediately if available, then refresh silently in background
     try {
-      const res = await eventApi.get('/public');
-      setEvents(res.data || []);
+      const cached = sessionStorage.getItem('aclap_public_events');
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setEvents(parsed);
+          setLoading(false);
+        }
+      }
+    } catch (_) {}
+
+    try {
+      const res = await eventApi.get('/public', { timeout: 4000 });
+      const list = res.data || [];
+      setEvents(list);
+      try { sessionStorage.setItem('aclap_public_events', JSON.stringify(list)); } catch (_) {}
     } catch (err) {
       console.error('[Events.jsx] API fetch failed, using Supabase fallback:', err);
       try {
@@ -91,22 +104,22 @@ const Events = () => {
           .eq('status', 'published')
           .order('event_date', { ascending: true });
         if (!error && Array.isArray(data)) {
-          setEvents(
-            data.map((ev) => ({
-              ...ev,
-              imageUrl: ev.image_url || ev.imageUrl || '',
-              eventDate: ev.event_date || ev.date || '',
-              eventEndDate: ev.event_end_date || '',
-              startTime: ev.start_time || '',
-              endTime: ev.end_time || '',
-              totalCapacity: ev.total_capacity || 100,
-              bookedCount: ev.booked_count || 0,
-              availableTickets: Math.max((ev.total_capacity || 100) - (ev.booked_count || 0), 0),
-              memberFee: Number(ev.member_fee) || 0,
-              nonMemberFee: Number(ev.non_member_fee) || 0,
-              isFree: Boolean(ev.is_free),
-            }))
-          );
+          const formatted = data.map((ev) => ({
+            ...ev,
+            imageUrl: ev.image_url || ev.imageUrl || '',
+            eventDate: ev.event_date || ev.date || '',
+            eventEndDate: ev.event_end_date || '',
+            startTime: ev.start_time || '',
+            endTime: ev.end_time || '',
+            totalCapacity: ev.total_capacity || 100,
+            bookedCount: ev.booked_count || 0,
+            availableTickets: Math.max((ev.total_capacity || 100) - (ev.booked_count || 0), 0),
+            memberFee: Number(ev.member_fee) || 0,
+            nonMemberFee: Number(ev.non_member_fee) || 0,
+            isFree: Boolean(ev.is_free),
+          }));
+          setEvents(formatted);
+          try { sessionStorage.setItem('aclap_public_events', JSON.stringify(formatted)); } catch (_) {}
         }
       } catch (sbErr) {
         console.error('[Events.jsx] Supabase fallback failed:', sbErr);

@@ -26,11 +26,12 @@ const EventCheckinSection = () => {
 
   useEffect(() => {
     fetchEvents();
+    fetchRecentActivities();
   }, []);
 
   useEffect(() => {
     if (selectedEventId) {
-      fetchRecentActivities();
+      fetchRecentActivities(true);
       const timer = setInterval(() => {
         fetchRecentActivities(true);
       }, 5000);

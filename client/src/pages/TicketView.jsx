@@ -85,28 +85,30 @@ const TicketView = () => {
     try {
       const updated = { ...activities };
       const doneNames = [];
-      for (const activityType of toSubmit) {
-        try {
-          const res = await eventApi.post('/activities/record', {
-            ticketId: data.ticket.id,
-            activityType,
-          });
-          updated[activityType] = {
-            status: 'completed',
-            completedAt: res.data?.completedAt || new Date().toISOString(),
-          };
-          doneNames.push(LABELS[activityType] || activityType);
-        } catch (err) {
-          if (err.response?.data?.status === 'already_completed') {
+      await Promise.all(
+        toSubmit.map(async (activityType) => {
+          try {
+            const res = await eventApi.post('/activities/record', {
+              ticketId: data.ticket.id,
+              activityType,
+            });
             updated[activityType] = {
               status: 'completed',
-              completedAt: err.response.data.completedAt,
+              completedAt: res.data?.completedAt || new Date().toISOString(),
             };
-          } else {
-            throw err;
+            doneNames.push(LABELS[activityType] || activityType);
+          } catch (err) {
+            if (err.response?.data?.status === 'already_completed') {
+              updated[activityType] = {
+                status: 'completed',
+                completedAt: err.response.data.completedAt,
+              };
+            } else {
+              throw err;
+            }
           }
-        }
-      }
+        })
+      );
       setData((prev) => ({ ...prev, activities: updated }));
       setSelectedItems({
         welcome_kit: false,

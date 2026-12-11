@@ -1,7 +1,8 @@
-import React, { Suspense, lazy } from 'react';
+import React, { Suspense, lazy, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
+import { getApiBaseUrl } from './services/apiConfig';
 
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -39,6 +40,11 @@ const PageLoader = () => (
 const Layout = ({ children }) => {
   const location = useLocation();
   const { currentUser, userData, loading } = useAuth();
+
+  // Pre-warm backend server once on initial visit so API actions respond immediately
+  useEffect(() => {
+    fetch(`${getApiBaseUrl()}/`).catch(() => {});
+  }, []);
 
   if (!loading && currentUser) {
     const isAllowedForStaff =
