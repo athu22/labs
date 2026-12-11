@@ -18,6 +18,7 @@ import {
 import { LanguageContext } from '../context/LanguageContext';
 import eventApi from '../services/eventApi';
 import { supabase } from '../services/supabase';
+import { formatDDMMYYYY } from '../utils/dateFormat';
 
 const translations = {
   en: {
@@ -109,6 +110,7 @@ const Events = () => {
             imageUrl: ev.image_url || ev.imageUrl || '',
             eventDate: ev.event_date || ev.date || '',
             eventEndDate: ev.event_end_date || '',
+            registrationEndDate: ev.registration_end_date || ev.registrationEndDate || '',
             startTime: ev.start_time || '',
             endTime: ev.end_time || '',
             totalCapacity: ev.total_capacity || 100,
@@ -302,7 +304,7 @@ const Events = () => {
                         <div className="flex items-center gap-2.5">
                           <Calendar size={14} className="text-primary-600 shrink-0" />
                           <span className="font-bold">
-                            {event.date || event.eventDate || 'TBD'}
+                            {formatDDMMYYYY(event.date || event.eventDate) || 'TBD'}
                             {event.startTime ? ` • ${event.startTime}` : ''}
                             {(event.isMultiDay || (event.eventEndDate && event.eventEndDate !== event.eventDate) || (typeof event.date === 'string' && event.date.includes(' to '))) && (
                               <span className="ml-2 bg-purple-100 text-purple-800 text-[10px] font-black px-1.5 py-0.5 rounded">
@@ -318,6 +320,14 @@ const Events = () => {
                             {event.district ? ` (${event.district})` : ''}
                           </span>
                         </div>
+                        {(event.registrationEndDate || event.registration_end_date) && (
+                          <div className="flex items-center gap-2.5 text-rose-600">
+                            <Clock size={14} className="shrink-0" />
+                            <span className="font-bold">
+                              Registration Ends: {formatDDMMYYYY(event.registrationEndDate || event.registration_end_date)}
+                            </span>
+                          </div>
+                        )}
                       </div>
 
                       {/* Fee Structure Display */}

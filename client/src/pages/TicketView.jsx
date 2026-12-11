@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import eventApi from '../services/eventApi';
+import { formatDDMMYYYY } from '../utils/dateFormat';
 import {
   Loader2,
   AlertCircle,
@@ -16,16 +17,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 
-const formatShortDate = (dateStr) => {
-  if (!dateStr) return '';
-  try {
-    const d = new Date(dateStr);
-    if (!isNaN(d.getTime())) {
-      return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-    }
-  } catch (_) {}
-  return dateStr;
-};
+const formatShortDate = (dateStr) => formatDDMMYYYY(dateStr);
 
 const ALL_KEYS = ['welcome_kit', 'breakfast', 'dinner', 'day2_breakfast', 'lunch'];
 

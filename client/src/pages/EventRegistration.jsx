@@ -23,6 +23,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { LanguageContext } from '../context/LanguageContext';
 import eventApi from '../services/eventApi';
+import { formatDDMMYYYY } from '../utils/dateFormat';
 import { openRazorpayCheckout } from '../utils/razorpayCheckout';
 import DigitalTicket from '../components/DigitalTicket';
 
@@ -446,13 +447,18 @@ const EventRegistration = () => {
                   <div>
                     <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider">Event Date</p>
                     <p className="font-bold text-slate-800">
-                      {event.date || event.eventDate || 'TBD'}
+                      {formatDDMMYYYY(event.date || event.eventDate) || 'TBD'}
                       {(event.isMultiDay || (event.eventEndDate && event.eventEndDate !== event.eventDate) || (typeof event.date === 'string' && event.date.includes(' to '))) && (
                         <span className="ml-2 bg-purple-100 text-purple-800 text-[10px] font-black px-1.5 py-0.5 rounded">
                           2 Days
                         </span>
                       )}
                     </p>
+                    {(event.registrationEndDate || event.registration_end_date) && (
+                      <p className="text-[11px] font-bold text-rose-600 mt-0.5">
+                        Reg. Ends: {formatDDMMYYYY(event.registrationEndDate || event.registration_end_date)}
+                      </p>
+                    )}
                   </div>
                 </div>
 
