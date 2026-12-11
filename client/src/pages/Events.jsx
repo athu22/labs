@@ -137,31 +137,30 @@ const Events = () => {
   }, [events, searchTerm, filterType]);
 
   return (
-    <div className="bg-white pt-24 sm:pt-36 pb-16 sm:pb-24">
-      {/* 1. Header Section (compact on mobile so events appear immediately) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 mb-5 sm:mb-14 text-center">
+    <div className="bg-white pt-24 sm:pt-28 pb-16 sm:pb-20">
+      {/* 1. Compact Header Section so events are immediately visible above the fold */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 mb-4 sm:mb-7 text-center">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
+          initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
+          transition={{ duration: 0.45 }}
         >
-          <span className="hidden sm:inline-block text-[11px] font-black text-primary-600 uppercase tracking-[0.3em] mb-4">
+          <span className="hidden sm:inline-block text-[10px] font-black text-primary-600 uppercase tracking-[0.28em] mb-2">
             {t.knowledgeEcosystem}
           </span>
-          <h1 className="text-2xl sm:text-5xl lg:text-7xl font-black text-slate-900 tracking-tight sm:tracking-tighter mb-2 sm:mb-6 leading-tight">
+          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black text-slate-900 tracking-tight mb-2 leading-tight">
             {t.eventsTitle}{' '}
             <span className="text-primary-600">{t.eventsTitleHighlight}</span>{' '}
-            <br className="hidden sm:block" />
             {t.eventsTitleEnd}
           </h1>
-          <p className="hidden sm:block text-slate-500 text-base sm:text-lg font-medium max-w-2xl mx-auto leading-relaxed">
+          <p className="hidden sm:block text-slate-500 text-sm font-medium max-w-xl mx-auto leading-relaxed">
             {t.eventsDesc}
           </p>
         </motion.div>
       </section>
 
       {/* 2. Search & Filters Bar */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 mb-6 sm:mb-12">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 mb-6 sm:mb-8">
         <div className="flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4 p-2.5 sm:p-3 bg-slate-50 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm">
           <div className="flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-1 sm:px-4 w-full md:w-auto flex-wrap">
             <Filter className="hidden sm:block text-slate-400 shrink-0" size={16} />
@@ -210,7 +209,15 @@ const Events = () => {
             <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">{t.loading}</p>
           </div>
         ) : filteredEvents.length > 0 ? (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+          <div
+            className={`grid gap-8 ${
+              filteredEvents.length === 1
+                ? 'grid-cols-1 max-w-md mx-auto'
+                : filteredEvents.length === 2
+                ? 'md:grid-cols-2 max-w-4xl mx-auto'
+                : 'md:grid-cols-2 lg:grid-cols-3'
+            }`}
+          >
             {filteredEvents.map((event, i) => {
               const isSoldOut = (event.availableTickets ?? 1) <= 0;
               return (
@@ -219,9 +226,9 @@ const Events = () => {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.05 }}
-                  className="group bg-white border border-slate-200 rounded-3xl sm:rounded-[2.5rem] overflow-hidden hover:border-primary-300 hover:shadow-2xl hover:shadow-primary-600/10 transition-all flex flex-col"
+                  className="group bg-white border border-slate-200 rounded-3xl sm:rounded-[2rem] overflow-hidden hover:border-primary-300 hover:shadow-2xl hover:shadow-primary-600/10 transition-all flex flex-col"
                 >
-                  {/* Banner & Badges */}
+                  {/* Clean Unobstructed Banner */}
                   <div className="relative aspect-video overflow-hidden bg-slate-100">
                     {event.imageUrl || event.image_url ? (
                       <img
@@ -234,27 +241,26 @@ const Events = () => {
                         <Calendar size={44} strokeWidth={1.5} />
                       </div>
                     )}
-
-                    {/* Category & Availability pills (never overlap on mobile) */}
-                    <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2">
-                      <span className="px-2.5 py-1 bg-white/95 backdrop-blur-md rounded-lg sm:rounded-xl text-[9px] font-black text-primary-600 uppercase tracking-wider shadow-sm truncate max-w-[52%]">
-                        {event.category || 'Clinical Workshop'}
-                      </span>
-                      <span
-                        className={`px-2.5 py-1 rounded-lg sm:rounded-xl text-[9px] font-black uppercase tracking-wider shadow-sm shrink-0 ${
-                          isSoldOut
-                            ? 'bg-rose-500 text-white'
-                            : 'bg-emerald-500 text-white'
-                        }`}
-                      >
-                        {isSoldOut ? t.soldOut : `${event.availableTickets} ${t.availableSeats}`}
-                      </span>
-                    </div>
                   </div>
 
                   {/* Event Details */}
-                  <div className="p-5 sm:p-7 flex-grow flex flex-col justify-between">
+                  <div className="p-5 sm:p-6 flex-grow flex flex-col justify-between">
                     <div>
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <span className="px-2.5 py-1 bg-primary-50 border border-primary-100 rounded-lg text-[9px] font-black text-primary-700 uppercase tracking-wider truncate max-w-[55%]">
+                          {event.category || 'Clinical Workshop'}
+                        </span>
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider shrink-0 ${
+                            isSoldOut
+                              ? 'bg-rose-500 text-white'
+                              : 'bg-emerald-500 text-white'
+                          }`}
+                        >
+                          {isSoldOut ? t.soldOut : `${event.availableTickets} ${t.availableSeats}`}
+                        </span>
+                      </div>
+
                       <h3 className="text-lg font-black text-slate-900 mb-3 tracking-tight leading-snug group-hover:text-primary-600 transition-colors line-clamp-2">
                         {event.title}
                       </h3>
