@@ -33,7 +33,9 @@ const DigitalTicket = ({
     registration?.registration_code ||
     registration?.registrationCode ||
     registration?.id?.slice(0, 8);
-  const qrPayload = ticket?.qr_token || ticketCode || registrationCode || 'ACLAP-TICKET';
+  const codeForUrl = ticketCode || registrationCode;
+  const originUrl = typeof window !== 'undefined' ? window.location.origin : 'https://aclapasso.com';
+  const qrPayload = codeForUrl ? `${originUrl}/ticket/${codeForUrl}` : (ticket?.qr_token || 'ACLAP-TICKET');
 
   useEffect(() => {
     let isMounted = true;
@@ -176,7 +178,7 @@ const DigitalTicket = ({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
       doc.setTextColor(isProvisional ? 217 : 22, isProvisional ? 119 : 163, isProvisional ? 6 : 74);
-      doc.text(isProvisional ? 'Cash Pending' : 'Paid / Confirmed', 84, y);
+      doc.text(isProvisional ? 'Not Approved (Admin & Super Admin Pending)' : 'Paid / Confirmed', 84, y);
       y += 8;
 
       // QR Code Image
@@ -257,7 +259,7 @@ const DigitalTicket = ({
                   : 'bg-amber-400/20 text-amber-100 border border-amber-300/40'
               }`}
             >
-              {isConfirmed ? (ticket?.ticket_status === 'checked_in' ? 'Checked In' : 'Confirmed') : 'Cash Pending'}
+              {isConfirmed ? (ticket?.ticket_status === 'checked_in' ? 'Checked In' : 'Confirmed') : 'Not Approved'}
             </span>
           </div>
 
@@ -374,12 +376,16 @@ const DigitalTicket = ({
 
           {/* Status Message */}
           {isProvisional ? (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl flex items-start gap-3 text-amber-800 text-xs font-medium">
-              <Clock size={18} className="shrink-0 text-amber-600 mt-0.5" />
+            <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex items-start gap-3 text-rose-900 text-xs font-medium">
+              <Clock size={18} className="shrink-0 text-rose-600 mt-0.5" />
               <div>
-                <p className="font-bold">Registration Status: Cash Pending</p>
-                <p className="text-[11px] text-amber-700 mt-0.5">
-                  Your registration is pending cash payment verification. Please pay at the registration counter to receive your confirmed ticket.
+                <p className="font-black">
+                  {registration?.registration_status === 'pending_super_admin'
+                    ? 'Not Approved by Super Admin (District Admin Verified)'
+                    : 'Not Approved by Admin and Super Admin'}
+                </p>
+                <p className="text-[11px] text-rose-700 mt-0.5">
+                  Your registration is currently pending cash approval. Once approved by District Admin and Super Admin, your confirmed QR ticket will be activated and sent on WhatsApp.
                 </p>
               </div>
             </div>

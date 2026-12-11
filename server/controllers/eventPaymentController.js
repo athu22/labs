@@ -13,10 +13,10 @@ const { generateAndUploadTicketPdf } = require('../utils/ticketPdfGenerator');
 // Helper to trigger registration confirmation WhatsApp asynchronously
 const triggerRegistrationWhatsApp = async (reg, event, ticket) => {
   try {
-    const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+    const clientUrl = (process.env.CLIENT_URL || 'https://aclapasso.com').replace(/\/+$/, '');
     const ticketLink = `${clientUrl}/ticket/${ticket.ticket_code}`;
-    const qrToken = ticket.qr_token || ticket.ticket_code;
-    const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(qrToken)}`;
+    const qrToken = ticketLink;
+    const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(ticketLink)}`;
 
     // Generate downloadable PDF ticket with crisp QR code uploaded to Supabase Storage
     let pdfUrl = null;

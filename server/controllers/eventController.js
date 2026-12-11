@@ -804,19 +804,20 @@ const registerForEvent = async (req, res) => {
       });
 
       // Trigger WhatsApp Registration Confirmation with Digital QR Ticket
-      const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
-      const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(qrToken || ticketCode)}`;
+      const clientUrl = (process.env.CLIENT_URL || 'https://aclapasso.com').replace(/\/+$/, '');
+      const ticketLink = `${clientUrl}/ticket/${ticketCode}`;
+      const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(ticketLink)}`;
 
       sendRegistrationConfirmation({
         toPhone: finalPhone,
         attendeeName: finalFullName,
         eventName: formattedEvent?.title || 'Event',
         ticketCode,
-        qrToken,
+        qrToken: ticketLink,
         qrImageUrl,
         eventDate: formattedEvent?.eventDate || formattedEvent?.date || '',
         eventVenue: formattedEvent?.venue || formattedEvent?.location || '',
-        ticketLink: `${clientUrl}/ticket/${ticketCode}`,
+        ticketLink,
         eventId,
         registrationId: reserved.id,
         ticketId: ticket?.id,
