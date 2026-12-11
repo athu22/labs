@@ -53,6 +53,9 @@ router.post('/whatsapp/retry/:logId', optionalAuth, requireRole('super-admin'), 
 // --- Super Admin Event Analytics & Reports (Legacy) ---
 router.get('/analytics', optionalAuth, requireRole('super-admin'), checkinCtrl.getEventAnalytics);
 
+// --- Super Admin: Reset District Admin Password ---
+router.post('/admins/reset-password', optionalAuth, requireRole('super-admin'), eventCtrl.resetAdminPassword);
+
 // --- Event Management CRUD (Super Admin & Staff View) ---
 router.get('/', optionalAuth, requireRole(...STAFF_ROLES), eventCtrl.getAllEvents);
 router.get('/:id/registrations', optionalAuth, requireRole(...STAFF_ROLES), eventCtrl.getEventRegistrations);

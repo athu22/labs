@@ -1155,6 +1155,35 @@ const getTicketByCode = async (req, res) => {
   }
 };
 
+const resetAdminPassword = async (req, res) => {
+  try {
+    const { authId, email, newPassword } = req.body;
+    if (!newPassword || String(newPassword).length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+    }
+    let targetAuthId = authId;
+    if (!targetAuthId && email) {
+      const { data: uRow } = await supabaseAdmin
+        .from('users')
+        .select('auth_id')
+        .ilike('email', String(email).trim())
+        .maybeSingle();
+      targetAuthId = uRow?.auth_id;
+    }
+    if (!targetAuthId) {
+      return res.status(404).json({ error: 'Admin auth user not found.' });
+    }
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(targetAuthId, {
+      password: String(newPassword),
+    });
+    if (error) throw error;
+    res.json({ success: true, message: 'Admin password updated successfully.' });
+  } catch (err) {
+    console.error('[resetAdminPassword]', err);
+    res.status(500).json({ error: err.message || 'Failed to update admin password' });
+  }
+};
+
 module.exports = {
   getPublicEvents,
   getPublicEventById,
@@ -1170,4 +1199,5 @@ module.exports = {
   getMyEventRegistrations,
   getTicketByCode,
   generateUniqueTicketCode,
+  resetAdminPassword,
 };

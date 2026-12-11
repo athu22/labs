@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { createClient } from '@supabase/supabase-js';
 import { supabase } from '../../../services/supabase';
+import eventApi from '../../../services/eventApi';
 import { 
   Shield, Plus, Trash2, Mail, UserPlus, Loader2, Key, Edit2, X, Check,
-  MapPin, Search, CheckCircle2, AlertCircle, Building2, UserCheck, ShieldCheck
+  MapPin, Search, CheckCircle2, AlertCircle, Building2, UserCheck, ShieldCheck, Eye, EyeOff
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -23,6 +24,23 @@ const AdminsSection = ({ admins = [], refresh }) => {
     message: '',
     onConfirm: null,
   });
+
+  const getSavedPasswordsMap = () => {
+    try {
+      return JSON.parse(localStorage.getItem('aclap_admin_passwords') || '{}');
+    } catch {
+      return {};
+    }
+  };
+
+  const saveAdminPasswordLocally = (email, pwd) => {
+    if (!email || !pwd) return;
+    try {
+      const map = getSavedPasswordsMap();
+      map[email.toLowerCase().trim()] = pwd;
+      localStorage.setItem('aclap_admin_passwords', JSON.stringify(map));
+    } catch {}
+  };
 
   const showPopup = (type, title, message, onConfirm = null) => {
     setPopupModal({ open: true, type, title, message, onConfirm });
@@ -92,6 +110,7 @@ const AdminsSection = ({ admins = [], refresh }) => {
 
       if (dbError) throw dbError;
 
+      saveAdminPasswordLocally(newAdminEmail, newAdminPassword);
       setNewAdminEmail('');
       setNewAdminPassword('');
       setNewAdminDistrict('');
@@ -126,15 +145,29 @@ const AdminsSection = ({ admins = [], refresh }) => {
         .eq('id', editingAdmin.id);
 
       if (error) throw error;
-      
+
+      const savedMap = getSavedPasswordsMap();
+      const prevSaved = savedMap[(editingAdmin.email || '').toLowerCase().trim()] || '';
+      if (newAdminPassword && newAdminPassword.trim().length >= 6 && newAdminPassword !== prevSaved) {
+        await eventApi.post('/admins/reset-password', {
+          authId: editingAdmin.auth_id,
+          email: editingAdmin.email,
+          newPassword: newAdminPassword.trim(),
+        });
+        saveAdminPasswordLocally(editingAdmin.email, newAdminPassword.trim());
+      } else if (newAdminPassword && newAdminPassword.trim().length > 0 && newAdminPassword.trim().length < 6) {
+        throw new Error('New password must be at least 6 characters.');
+      }
+
       setNewAdminEmail('');
       setNewAdminDistrict('');
+      setNewAdminPassword('');
       setEditingAdmin(null);
       refresh();
-      showPopup('success', 'Profile Updated', 'Administrator profile updated successfully!');
+      showPopup('success', 'Profile Updated', 'Administrator profile & credentials updated successfully!');
     } catch (e) {
       console.error(e);
-      showPopup('error', 'Update Failed', 'Error updating administrator node.');
+      showPopup('error', 'Update Failed', e.response?.data?.error || e.message || 'Error updating administrator node.');
     } finally {
       setAdding(false);
     }
@@ -144,7 +177,10 @@ const AdminsSection = ({ admins = [], refresh }) => {
     setEditingAdmin(admin);
     setNewAdminEmail(admin.email);
     setNewAdminDistrict(admin.district || '');
-    setNewAdminPassword('');
+    const savedMap = getSavedPasswordsMap();
+    const savedPwd = savedMap[(admin.email || '').toLowerCase().trim()] || '';
+    setNewAdminPassword(savedPwd);
+    setShowPassword(Boolean(savedPwd));
   };
 
   const cancelEdit = () => {
@@ -323,37 +359,41 @@ const AdminsSection = ({ admins = [], refresh }) => {
               </div>
             </div>
 
-            {!editingAdmin && (
-              <div>
-                <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1.5">
-                  Initial Master Password *
-                </label>
-                <div className="relative">
-                  <Key className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    placeholder="Min 6 characters password"
-                    value={newAdminPassword}
-                    onChange={(e) => setNewAdminPassword(e.target.value)}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pl-10 pr-10 text-xs font-bold text-slate-900 outline-none focus:bg-white focus:border-primary-600 transition-all shadow-inner"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
-                  >
-                    {showPassword ? <Shield size={14} /> : <Key size={14} />}
-                  </button>
-                </div>
+            <div>
+              <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1.5">
+                {editingAdmin ? 'Password (View / Update)' : 'Initial Master Password *'}
+              </label>
+              <div className="relative">
+                <Key className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder={editingAdmin ? 'Enter new password to reset (min 6 chars)' : 'Min 6 characters password'}
+                  value={newAdminPassword}
+                  onChange={(e) => setNewAdminPassword(e.target.value)}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl py-3 pl-10 pr-10 text-xs font-bold text-slate-900 outline-none focus:bg-white focus:border-primary-600 transition-all shadow-inner"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition-colors"
+                  title={showPassword ? 'Hide Password' : 'Show Password'}
+                >
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
               </div>
-            )}
+              {editingAdmin && !newAdminPassword && (
+                <p className="text-[10px] text-amber-600 font-semibold mt-1">
+                  या आधीचा पासवर्ड Supabase मध्ये एन्क्रिप्टेड आहे. नवीन पासवर्ड सेट केल्यास तो यापुढे येथे दिसेल.
+                </p>
+              )}
+            </div>
 
             <div className="p-3.5 bg-indigo-50/60 border border-indigo-100 rounded-2xl text-[11px] text-indigo-900 space-y-1 mt-2">
               <p className="font-black uppercase tracking-wider text-[10px] text-primary-700">
                 District Administrator Permissions:
               </p>
               <p className="leading-relaxed text-slate-600 text-[10px]">
-                Can review event cash payments for their district (Stage 1 Cash Approval), verify registered clinical members, and manage local registrations.
+                Can approve event cash payments for their district (activates QR ticket & WhatsApp), verify registered clinical members, and manage local registrations.
               </p>
             </div>
 
