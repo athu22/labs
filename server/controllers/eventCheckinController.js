@@ -612,11 +612,11 @@ const getRecentCheckins = async (req, res) => {
       .select(`
         *,
         event_tickets (ticket_code),
-        event_registrations (full_name, category, member_id, phone, business_name),
+        event_registrations (full_name, category, member_id, phone, business_name, district, city),
         events (title, admin_email)
       `)
       .order('completed_at', { ascending: false })
-      .limit(60);
+      .limit(500);
 
     if (eventId) query = query.eq('event_id', eventId);
     if (activityType) query = query.eq('activity_type', activityType);
@@ -624,10 +624,45 @@ const getRecentCheckins = async (req, res) => {
     const { data, error } = await query;
     if (error) throw error;
 
+    let combined = data || [];
+
+    // Also include Day 1 Dinner and Day 2 Breakfast from event_audit_logs
+    if (!activityType || activityType === 'dinner' || activityType === 'day2_breakfast') {
+      let auditQuery = supabaseAdmin
+        .from('event_audit_logs')
+        .select(`
+          id, event_id, registration_id, ticket_id, action, actor_email, created_at,
+          event_tickets (ticket_code),
+          event_registrations (full_name, category, member_id, phone, business_name, district, city),
+          events (title, admin_email)
+        `)
+        .in('action', ['ACTIVITY_DINNER_COMPLETED', 'ACTIVITY_DAY2_BREAKFAST_COMPLETED'])
+        .order('created_at', { ascending: false })
+        .limit(500);
+
+      if (eventId) auditQuery = auditQuery.eq('event_id', eventId);
+      const { data: auditRows } = await auditQuery;
+      const mappedAudit = (auditRows || []).map((row) => ({
+        id: row.id,
+        event_id: row.event_id,
+        registration_id: row.registration_id,
+        ticket_id: row.ticket_id,
+        activity_type: row.action === 'ACTIVITY_DINNER_COMPLETED' ? 'dinner' : 'day2_breakfast',
+        completed_at: row.created_at,
+        staff_email: row.actor_email || 'Venue Desk',
+        event_tickets: row.event_tickets,
+        event_registrations: row.event_registrations,
+        events: row.events,
+      }));
+      combined = [...combined, ...mappedAudit].sort(
+        (a, b) => new Date(b.completed_at) - new Date(a.completed_at)
+      );
+    }
+
     const filtered =
-      req.user.role === 'super-admin'
-        ? data || []
-        : (data || []).filter(
+      !req.user || req.user.role === 'super-admin'
+        ? combined
+        : combined.filter(
             (c) =>
               c.events?.admin_email === req.user.email ||
               c.staff_email === req.user.email ||
