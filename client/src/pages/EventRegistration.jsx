@@ -512,8 +512,8 @@ const EventRegistration = () => {
                 </div>
 
                 <div className="text-right">
-                  <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Available Tickets</p>
-                  <p className="text-xl font-black text-emerald-400">{event.availableTickets} / {event.totalCapacity}</p>
+                  <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Status</p>
+                  <p className="text-sm font-black text-emerald-400 uppercase tracking-wider">Open</p>
                 </div>
               </div>
 

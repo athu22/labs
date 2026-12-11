@@ -69,7 +69,7 @@ const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
     adminEmail: '',
     registrationStartDate: '',
     registrationEndDate: '',
-    totalCapacity: 100,
+    totalCapacity: 100000,
     registrationLimit: '',
     status: 'published',
     registrationType: 'both',
@@ -157,6 +157,10 @@ const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
     }
     if (!form.eventDate) {
       alert('Please select an Event Start Date.');
+      return;
+    }
+    if (!form.registrationEndDate) {
+      alert('Please select a Registration End Date.');
       return;
     }
     if (form.isMultiDay && !form.eventEndDate) {
@@ -638,10 +642,11 @@ const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
                 {/* Registration End Date (auto-hides registration after this date) */}
                 <div>
                   <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1">
-                    Registration End Date (नोंदणीची शेवटची तारीख)
+                    Registration End Date (नोंदणीची शेवटची तारीख) *
                   </label>
                   <input
                     type="date"
+                    required
                     max={form.eventEndDate || form.eventDate || undefined}
                     value={form.registrationEndDate}
                     onChange={(e) => setForm({ ...form, registrationEndDate: e.target.value })}
@@ -792,20 +797,7 @@ const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
                 </div>
               )}
 
-              <div className="grid sm:grid-cols-3 gap-4">
-                <div>
-                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1">
-                    Total Venue Capacity *
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={form.totalCapacity}
-                    onChange={(e) => setForm({ ...form, totalCapacity: e.target.value })}
-                    className="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs font-bold text-slate-900 outline-none focus:border-primary-600"
-                  />
-                </div>
-
+              <div className="grid sm:grid-cols-2 gap-4">
                 <div>
                   <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1">
                     Max Tickets Per Person

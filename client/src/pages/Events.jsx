@@ -290,7 +290,7 @@ const Events = () => {
                               : 'bg-emerald-500 text-white'
                           }`}
                         >
-                          {isSoldOut ? t.soldOut : `${event.availableTickets} ${t.availableSeats}`}
+                          {isSoldOut ? t.soldOut : 'Registration Open'}
                         </span>
                       </div>
 
