@@ -510,12 +510,8 @@ const verifyCashPayment = async (req, res) => {
       });
     }
 
-    // Determine Stage:
-    // If not super-admin OR explicit action is 'district_approve', run Stage 1
-    const runDistrictApproval =
-      !isSuperAdmin ||
-      action === 'district_approve' ||
-      (reg.registration_status === 'pending_district_approval' && action !== 'super_admin_override' && action !== 'final_approve');
+    // Single-Tier District Admin Approval: District Admin directly approves cash, issues QR ticket & sends WhatsApp
+    const runDistrictApproval = false;
 
     if (!isSuperAdmin && reg.registration_status === 'pending_super_admin') {
       return res.status(400).json({
@@ -580,10 +576,12 @@ const verifyCashPayment = async (req, res) => {
     }
 
     // =========================================================================
-    // STAGE 2: MAIN SUPER ADMIN FINAL APPROVAL (दुसरी पायरी: मुख्य Super Admin अंतिम मंजुरी)
+    // DISTRICT ADMIN / AUTHORIZED ADMIN FINAL APPROVAL (QR Ticket + WhatsApp)
     // =========================================================================
-    const superAdminPrefix = `[मुख्य Super Admin अंतिम मंजुरी]`;
-    const fullNotes = receiptNotes ? `${superAdminPrefix} ${receiptNotes}` : superAdminPrefix;
+    const approverPrefix = isSuperAdmin
+      ? `[Super Admin Approval]`
+      : `[District Admin Approval: ${req.user?.district || reg.district || 'District'}]`;
+    const fullNotes = receiptNotes ? `${approverPrefix} ${receiptNotes}` : approverPrefix;
 
     const { data: verification } = await supabaseAdmin
       .from('event_cash_verifications')
@@ -670,8 +668,8 @@ const verifyCashPayment = async (req, res) => {
       whatsappSent: Boolean(whatsappResult?.success),
       whatsappError: whatsappResult?.success ? null : (whatsappResult?.error || whatsappResult?.reason || null),
       message: whatsappResult?.success
-        ? 'मुख्य Super Admin कडून अंतिम मंजुरी पूर्ण झाली, डिजिटल QR तिकीट सक्रिय झाले आणि WhatsApp वर पाठवले गेले!'
-        : 'मुख्य Super Admin कडून अंतिम मंजुरी पूर्ण झाली आणि डिजिटल QR तिकीट सक्रिय करण्यात आले!',
+        ? 'रोख शुल्क मंजूर झाले, डिजिटल QR तिकीट सक्रिय झाले आणि WhatsApp वर पाठवले गेले!'
+        : 'रोख शुल्क मंजूर झाले आणि डिजिटल QR तिकीट सक्रिय करण्यात आले!',
       verification,
       ticket,
     });

@@ -309,7 +309,7 @@ const TicketView = () => {
 
           {!isConfirmed ? (
             <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs font-bold text-center leading-relaxed">
-              Contact your District Admin for Cash Approval. Once approved by District Admin and Super Admin, this pass will be activated.
+              Contact your District Admin for Cash Approval. Once approved by your District Admin, this pass will be activated.
             </div>
           ) : (
             <>

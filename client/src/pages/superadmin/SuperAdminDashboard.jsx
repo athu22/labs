@@ -242,7 +242,6 @@ const SuperAdminDashboard = () => {
       items: [
         { id: 'events', name: 'Event Management', icon: <Calendar size={16} />, badge: stats.upcomingEvents || null },
         { id: 'event-checkin', name: 'QR Check-in & Kits', icon: <QrIcon size={16} /> },
-        { id: 'cash-verify', name: 'Cash Verification', icon: <Banknote size={16} /> },
         { id: 'activity-dashboard', name: 'Live Event Dashboard', icon: <BarChart3 size={16} /> },
         { id: 'whatsapp-automation', name: 'WhatsApp Automation', icon: <MessageSquare size={16} /> },
         { id: 'event-analytics', name: 'Event Analytics', icon: <BarChart3 size={16} /> },
@@ -582,7 +581,7 @@ const SuperAdminDashboard = () => {
               </span>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-black">
                 <Banknote size={12} className="text-amber-600" />
-                <span>Two-Tier Cash Flow</span>
+                <span>District Cash Flow</span>
               </span>
             </div>
           </div>
@@ -641,7 +640,6 @@ const SuperAdminDashboard = () => {
               {activeTab === 'admins' && <AdminsSection admins={admins} refresh={fetchData} />}
               {activeTab === 'members' && <MembersSection members={members} pending={pendingMembers} refresh={fetchData} />}
               {activeTab === 'events' && <EventsManagementSection events={events} refresh={fetchData} admins={admins} />}
-              {activeTab === 'cash-verify' && <CashVerificationSection refreshParent={fetchData} />}
               {activeTab === 'event-checkin' && <EventCheckinSection />}
               {activeTab === 'activity-dashboard' && <EventActivityDashboardSection />}
               {activeTab === 'whatsapp-automation' && <WhatsAppAutomationSection />}

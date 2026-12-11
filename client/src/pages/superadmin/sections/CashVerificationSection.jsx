@@ -63,7 +63,7 @@ const CashVerificationSection = ({ refreshParent }) => {
 
   const openVerifyModal = (reg, actionType = null) => {
     setSelectedReg(reg);
-    const defaultAction = actionType || (isSuperAdmin ? 'final_approve' : 'district_approve');
+    const defaultAction = actionType || 'final_approve';
     setModalAction(defaultAction);
     setAmountReceived(reg.total_amount?.toString() || '0');
     setReceiptNotes('');
@@ -93,11 +93,7 @@ const CashVerificationSection = ({ refreshParent }) => {
       fetchData();
       if (refreshParent) refreshParent();
 
-      if (res.data?.stage === 'district_verified') {
-        alert(res.data?.message || 'जिल्हा स्तरावर रोख रक्कम मंजूर करण्यात आली! अंतिम मंजुरीसाठी मुख्य Super Admin कडे पाठवले आहे.');
-      } else {
-        alert(res.data?.message || 'मुख्य Super Admin कडून अंतिम मंजुरी पूर्ण झाली आणि तिकीट सक्रिय करण्यात आले!');
-      }
+      alert(res.data?.message || 'रोख शुल्क मंजूर झाले आणि डिजिटल QR तिकीट सक्रिय करण्यात आले!');
     } catch (err) {
       console.error(err);
       setModalError(err.response?.data?.error || 'Cash verification failed.');
@@ -591,13 +587,9 @@ const CashVerificationSection = ({ refreshParent }) => {
                     <>
                       <Loader2 className="animate-spin" size={14} /> Processing...
                     </>
-                  ) : modalAction === 'final_approve' ? (
-                    <>
-                      <ShieldCheck size={14} strokeWidth={2.5} /> Final Approve & Issue Ticket
-                    </>
                   ) : (
                     <>
-                      <Check size={14} strokeWidth={3} /> Confirm District Cash & Send to Super Admin
+                      <ShieldCheck size={14} strokeWidth={2.5} /> Approve Cash &amp; Send QR Ticket
                     </>
                   )}
                 </button>

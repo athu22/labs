@@ -178,7 +178,7 @@ const DigitalTicket = ({
       doc.setFont('helvetica', 'bold');
       doc.setFontSize(9);
       doc.setTextColor(isProvisional ? 217 : 22, isProvisional ? 119 : 163, isProvisional ? 6 : 74);
-      doc.text(isProvisional ? 'Not Approved (Admin & Super Admin Pending)' : 'Paid / Confirmed', 84, y);
+      doc.text(isProvisional ? 'Not Approved (District Admin Pending)' : 'Paid / Confirmed', 84, y);
       y += 8;
 
       // QR Code Image (only for confirmed/approved tickets)
@@ -367,7 +367,7 @@ const DigitalTicket = ({
                 <span className="font-black text-slate-900">
                   {registration?.district ? `${registration.district} District Admin` : 'District Admin'}
                 </span>{' '}
-                to verify your cash payment. Once approved by District Admin and Super Admin, your QR ticket will be sent to your WhatsApp.
+                to verify your cash payment. Once approved by your District Admin, your QR ticket will be sent to your WhatsApp.
               </p>
               <span className="text-[10px] font-black font-mono tracking-widest text-slate-600 bg-white border border-amber-200 px-3 py-1 rounded-md">
                 {registrationCode}
@@ -406,12 +406,10 @@ const DigitalTicket = ({
               <Clock size={18} className="shrink-0 text-rose-600 mt-0.5" />
               <div>
                 <p className="font-black">
-                  {registration?.registration_status === 'pending_super_admin'
-                    ? 'Not Approved by Super Admin (District Admin Verified)'
-                    : 'Not Approved by Admin and Super Admin'}
+                  Not Approved by District Admin
                 </p>
                 <p className="text-[11px] text-rose-700 mt-0.5">
-                  Your registration is currently pending cash approval. Once approved by District Admin and Super Admin, your confirmed QR ticket will be activated and sent on WhatsApp.
+                  Your registration is currently pending cash approval. Once approved by your District Admin, your confirmed QR ticket will be activated and sent on WhatsApp.
                 </p>
               </div>
             </div>
