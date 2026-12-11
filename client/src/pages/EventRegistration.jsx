@@ -107,7 +107,19 @@ const EventRegistration = () => {
       setError('');
       try {
         const res = await eventApi.get(`/public/${eventId}`);
-        setEvent(res.data);
+        const evData = res.data;
+        const rawEnd = evData?.registrationEndDate || evData?.registration_end_date;
+        if (rawEnd) {
+          const str = String(rawEnd).trim();
+          const cutoff = /^\d{4}-\d{2}-\d{2}$/.test(str)
+            ? new Date(`${str}T23:59:59+05:30`)
+            : new Date(str);
+          if (!isNaN(cutoff.getTime()) && Date.now() > cutoff.getTime()) {
+            setError('Registration for this event has closed.');
+            return;
+          }
+        }
+        setEvent(evData);
 
         // Enforce event-level registration type default
         if (res.data.registrationType === 'member_only') {

@@ -35,13 +35,24 @@ const clearPublicEventsCache = () => {
   publicEventByIdCache.clear();
 };
 
+const isRegistrationClosed = (ev) => {
+  const raw = ev?.registration_end_date || ev?.registrationEndDate;
+  if (!raw) return false;
+  const str = String(raw).trim();
+  const cutoff = /^\d{4}-\d{2}-\d{2}$/.test(str)
+    ? new Date(`${str}T23:59:59+05:30`)
+    : new Date(str);
+  if (isNaN(cutoff.getTime())) return false;
+  return Date.now() > cutoff.getTime();
+};
+
 // --- Public: List Published Events ---
 const getPublicEvents = async (req, res) => {
   try {
     const now = Date.now();
     if (publicEventsCache.data && now < publicEventsCache.expiresAt) {
       res.set('Cache-Control', 'public, max-age=15');
-      return res.json(publicEventsCache.data);
+      return res.json(publicEventsCache.data.filter((ev) => !isRegistrationClosed(ev)));
     }
 
     const [eventsRes, featuredIds] = await Promise.all([
@@ -54,7 +65,9 @@ const getPublicEvents = async (req, res) => {
     ]);
 
     if (eventsRes.error) throw eventsRes.error;
-    const formatted = (eventsRes.data || []).map((ev) => formatEvent(ev, featuredIds));
+    const formatted = (eventsRes.data || [])
+      .filter((ev) => !isRegistrationClosed(ev))
+      .map((ev) => formatEvent(ev, featuredIds));
     publicEventsCache = { data: formatted, expiresAt: now + PUBLIC_CACHE_TTL_MS };
     res.set('Cache-Control', 'public, max-age=15');
     res.json(formatted);
@@ -574,6 +587,10 @@ const registerForEvent = async (req, res) => {
 
     if (eventRow.status !== 'published') {
       return res.status(400).json({ error: 'Event is not currently open for registration.' });
+    }
+
+    if (isRegistrationClosed(eventRow)) {
+      return res.status(400).json({ error: 'Registration for this event has closed.' });
     }
 
     const maxCap = eventRow.registration_limit || eventRow.total_capacity || 100;

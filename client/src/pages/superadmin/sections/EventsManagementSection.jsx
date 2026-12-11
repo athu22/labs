@@ -131,8 +131,8 @@ const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
       address: event.address || '',
       district: event.district || '',
       adminEmail: event.adminEmail || event.admin_email || '',
-      registrationStartDate: (event.registrationStartDate || event.registration_start_date) ? (event.registrationStartDate || event.registration_start_date).slice(0, 16) : '',
-      registrationEndDate: (event.registrationEndDate || event.registration_end_date) ? (event.registrationEndDate || event.registration_end_date).slice(0, 16) : '',
+      registrationStartDate: (event.registrationStartDate || event.registration_start_date) ? (event.registrationStartDate || event.registration_start_date).slice(0, 10) : '',
+      registrationEndDate: (event.registrationEndDate || event.registration_end_date) ? (event.registrationEndDate || event.registration_end_date).slice(0, 10) : '',
       totalCapacity: event.totalCapacity ?? event.total_capacity ?? 100,
       registrationLimit: event.registrationLimit ?? event.registration_limit ?? '',
       status: event.status || 'published',
@@ -634,6 +634,23 @@ const EventsManagementSection = ({ events = [], refresh, admins = [] }) => {
                     />
                   </div>
                 )}
+
+                {/* Registration End Date (auto-hides registration after this date) */}
+                <div>
+                  <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block mb-1">
+                    Registration End Date (नोंदणीची शेवटची तारीख)
+                  </label>
+                  <input
+                    type="date"
+                    max={form.eventEndDate || form.eventDate || undefined}
+                    value={form.registrationEndDate}
+                    onChange={(e) => setForm({ ...form, registrationEndDate: e.target.value })}
+                    className="w-full bg-white border border-slate-300 rounded-xl p-3 text-xs font-bold text-slate-900 outline-none focus:border-primary-600"
+                  />
+                  <p className="text-[10px] text-slate-400 font-medium mt-1">
+                    या तारखेनंतर इव्हेंट रजिस्ट्रेशनसाठी दिसणे आपोआप बंद होईल.
+                  </p>
+                </div>
 
                 {/* Timings */}
                 <div className="grid grid-cols-2 gap-3">

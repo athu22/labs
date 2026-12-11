@@ -129,8 +129,21 @@ const Events = () => {
     }
   };
 
+  const isRegistrationClosed = (ev) => {
+    const raw = ev?.registrationEndDate || ev?.registration_end_date;
+    if (!raw) return false;
+    const str = String(raw).trim();
+    const cutoff = /^\d{4}-\d{2}-\d{2}$/.test(str)
+      ? new Date(`${str}T23:59:59+05:30`)
+      : new Date(str);
+    if (isNaN(cutoff.getTime())) return false;
+    return Date.now() > cutoff.getTime();
+  };
+
   const filteredEvents = useMemo(() => {
     return events.filter((ev) => {
+      if (isRegistrationClosed(ev)) return false;
+
       const matchesSearch =
         !searchTerm ||
         ev.title?.toLowerCase().includes(searchTerm.toLowerCase()) ||
