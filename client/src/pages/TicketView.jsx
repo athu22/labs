@@ -10,10 +10,10 @@ import {
   Moon,
   Check,
   CheckCircle2,
-  User,
   Phone,
   MapPin,
   Calendar,
+  ShieldCheck,
 } from 'lucide-react';
 
 const formatShortDate = (dateStr) => {
@@ -61,7 +61,7 @@ const TicketView = () => {
         setData(res.data);
       } catch (err) {
         console.error(err);
-        setError(err.response?.data?.error || 'Ticket not found.');
+        setError(err.response?.data?.error || 'Pass not found.');
       } finally {
         setLoading(false);
       }
@@ -76,7 +76,7 @@ const TicketView = () => {
       (k) => selectedItems[k] && activities[k]?.status !== 'completed'
     );
     if (toSubmit.length === 0) {
-      alert('कृपया किमान एक पर्याय टिक करा.');
+      alert('Please select at least one item to submit.');
       return;
     }
 
@@ -118,7 +118,7 @@ const TicketView = () => {
         lunch: false,
       });
       if (doneNames.length > 0) {
-        setSubmitMsg(`यशस्वीरीत्या नोंदवले: ${doneNames.join(', ')}`);
+        setSubmitMsg(`Successfully recorded: ${doneNames.join(', ')}`);
       }
     } catch (err) {
       alert(err.response?.data?.error || 'Failed to submit. Please try again.');
@@ -129,9 +129,11 @@ const TicketView = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-white gap-4">
-        <Loader2 className="animate-spin text-primary-500" size={32} />
-        <p className="text-xs font-black uppercase tracking-widest text-slate-400">Loading Pass...</p>
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center text-white gap-3">
+        <Loader2 className="animate-spin text-primary-500" size={30} />
+        <p className="text-[11px] font-black uppercase tracking-widest text-slate-400">
+          Loading Attendee Pass...
+        </p>
       </div>
     );
   }
@@ -139,11 +141,11 @@ const TicketView = () => {
   if (error || !data) {
     return (
       <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center p-6 text-white text-center">
-        <div className="w-16 h-16 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-3xl flex items-center justify-center mb-6">
-          <AlertCircle size={32} />
+        <div className="w-14 h-14 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-2xl flex items-center justify-center mb-4">
+          <AlertCircle size={28} />
         </div>
-        <h2 className="text-2xl font-black mb-2">Pass Not Found</h2>
-        <p className="text-slate-400 text-sm max-w-md">{error || 'The requested pass could not be located.'}</p>
+        <h2 className="text-xl font-black mb-1.5">Pass Not Found</h2>
+        <p className="text-slate-400 text-xs max-w-xs">{error || 'The requested pass could not be located.'}</p>
       </div>
     );
   }
@@ -156,6 +158,30 @@ const TicketView = () => {
   const day1Date = formatShortDate(ev.eventDate || ev.event_date || '');
   const day2Date = formatShortDate(ev.eventEndDate || ev.event_end_date || '');
   const districtName = reg.district || reg.chapter_name || reg.city || 'Maharashtra';
+  const fullName = reg.full_name || 'Attendee';
+  const initials = fullName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0].toUpperCase())
+    .join('');
+
+  const day1Items = [
+    { key: 'welcome_kit', label: 'Welcome Kit', iconBg: 'bg-blue-100 text-blue-600', icon: <Gift size={16} /> },
+    { key: 'breakfast', label: 'Breakfast', iconBg: 'bg-amber-100 text-amber-600', icon: <Coffee size={16} /> },
+    { key: 'dinner', label: 'Dinner', iconBg: 'bg-indigo-100 text-indigo-600', icon: <Moon size={16} /> },
+  ];
+
+  const day2Items = [
+    { key: 'day2_breakfast', label: 'Breakfast', iconBg: 'bg-amber-100 text-amber-600', icon: <Coffee size={16} /> },
+    { key: 'lunch', label: 'Lunch', iconBg: 'bg-orange-100 text-orange-600', icon: <Utensils size={16} /> },
+  ];
+
+  const day1DoneCount = day1Items.filter((i) => activities[i.key]?.status === 'completed').length;
+  const day2DoneCount = day2Items.filter((i) => activities[i.key]?.status === 'completed').length;
+  const selectedCount = ALL_KEYS.filter(
+    (k) => selectedItems[k] && activities[k]?.status !== 'completed'
+  ).length;
 
   const renderCheckItem = (item) => {
     const alreadyDone = activities[item.key]?.status === 'completed';
@@ -163,15 +189,15 @@ const TicketView = () => {
     return (
       <label
         key={item.key}
-        className={`flex items-center justify-between gap-2 p-3.5 rounded-xl border transition-all cursor-pointer ${
+        className={`flex items-center justify-between gap-3 px-3.5 py-3 rounded-2xl border transition-all select-none ${
           alreadyDone
-            ? 'bg-emerald-50 border-emerald-200 cursor-default'
+            ? 'bg-emerald-50/80 border-emerald-200 cursor-default'
             : isChecked
-            ? 'bg-primary-50 border-primary-400 shadow-sm'
-            : 'bg-slate-50 border-slate-200 hover:border-slate-300'
+            ? 'bg-primary-50/70 border-primary-500 shadow-sm cursor-pointer'
+            : 'bg-white border-slate-200 hover:border-slate-300 cursor-pointer'
         }`}
       >
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
           <input
             type="checkbox"
             checked={isChecked}
@@ -184,12 +210,19 @@ const TicketView = () => {
             }
             className="w-4 h-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500 cursor-pointer accent-primary-600"
           />
-          {item.icon}
+          <span className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${item.iconBg}`}>
+            {item.icon}
+          </span>
           <span className="text-xs font-black text-slate-900">{item.label}</span>
         </div>
-        {alreadyDone && (
-          <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-700">
-            Done
+
+        {alreadyDone ? (
+          <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700">
+            <CheckCircle2 size={11} /> Done
+          </span>
+        ) : (
+          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+            {isChecked ? 'Selected' : 'Pending'}
           </span>
         )}
       </label>
@@ -197,127 +230,135 @@ const TicketView = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 py-8 px-4 flex items-start justify-center">
-      <div className="w-full max-w-lg bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-2xl">
-        {/* Top Header */}
-        <div className="bg-slate-900 text-white px-5 py-4 flex items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[10px] font-black uppercase tracking-widest text-primary-400">
-              ACLAP Maharashtra
-            </p>
-            <h1 className="text-base sm:text-lg font-black truncate">
-              {ev.title || 'Event Pass'}
-            </h1>
-            {(day1Date || ev.date) && (
-              <p className="text-[11px] font-semibold text-slate-300 flex items-center gap-1.5 mt-0.5">
-                <Calendar size={12} className="text-primary-400 shrink-0" />
-                <span>{day1Date && day2Date ? `${day1Date} – ${day2Date}` : (ev.date || day1Date)}</span>
+    <div className="min-h-screen bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 py-6 px-4 flex items-start justify-center">
+      <div className="w-full max-w-md bg-white rounded-[2rem] overflow-hidden shadow-2xl border border-white/10">
+        {/* Top Gradient Header */}
+        <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-primary-950 text-white px-5 py-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-primary-300">
+                ACLAP Maharashtra
               </p>
-            )}
+              <h1 className="text-lg font-black tracking-tight truncate mt-0.5">
+                {ev.title || 'Annual Conference'}
+              </h1>
+            </div>
+            <span className="text-[10px] font-mono font-black px-2.5 py-1 rounded-lg bg-white/10 border border-white/15 text-white shrink-0">
+              {data.ticket?.ticket_code || reg.registration_code || code}
+            </span>
           </div>
-          <span className="text-[10px] font-mono font-black px-2.5 py-1 rounded-lg bg-white/10 text-white shrink-0">
-            {data.ticket?.ticket_code || reg.registration_code || code}
-          </span>
+          {(day1Date || ev.date) && (
+            <div className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 text-[11px] font-bold text-slate-200">
+              <Calendar size={12} className="text-primary-300 shrink-0" />
+              <span>{day1Date && day2Date ? `${day1Date} – ${day2Date}` : (ev.date || day1Date)}</span>
+            </div>
+          )}
         </div>
 
-        <div className="p-5 sm:p-6 space-y-5">
-          {/* Attendee Name, Mobile Number & District */}
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-xl bg-primary-100 text-primary-700 flex items-center justify-center shrink-0">
-                  <User size={17} />
+        <div className="p-5 space-y-5">
+          {/* Attendee Profile Card */}
+          <div className="bg-slate-50 border border-slate-200/90 rounded-2xl p-4 space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-primary-600 to-indigo-600 text-white font-black text-sm flex items-center justify-center shrink-0 shadow-md shadow-primary-600/20">
+                  {initials || 'AC'}
                 </div>
                 <div className="min-w-0">
-                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Name</p>
-                  <p className="text-sm sm:text-base font-black text-slate-900 truncate">
-                    {reg.full_name || 'Attendee'}
+                  <p className="text-[9px] font-black uppercase tracking-widest text-slate-400">
+                    Attendee Name
+                  </p>
+                  <p className="text-base font-black text-slate-900 truncate leading-tight">
+                    {fullName}
                   </p>
                 </div>
               </div>
               <span
-                className={`text-[10px] font-black uppercase px-2.5 py-1 rounded-full shrink-0 ${
+                className={`inline-flex items-center gap-1 text-[10px] font-black uppercase px-2.5 py-1 rounded-full shrink-0 ${
                   isConfirmed
-                    ? 'bg-emerald-100 text-emerald-700'
-                    : 'bg-rose-100 text-rose-700'
+                    ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                    : 'bg-rose-100 text-rose-700 border border-rose-200'
                 }`}
               >
+                {isConfirmed && <ShieldCheck size={12} />}
                 {isConfirmed ? 'Approved' : 'Not Approved'}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-3 pt-2 border-t border-slate-200/80 text-xs">
-              <div className="flex items-center gap-2 min-w-0">
-                <Phone size={13} className="text-primary-600 shrink-0" />
+            <div className="grid grid-cols-2 gap-3 pt-3 border-t border-slate-200/80">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0">
+                  <Phone size={12} className="text-primary-600" />
+                </div>
                 <div className="min-w-0">
-                  <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">Mobile Number</p>
-                  <p className="font-bold text-slate-800 font-mono truncate">{reg.phone || '—'}</p>
+                  <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">
+                    Mobile Number
+                  </p>
+                  <p className="text-xs font-bold text-slate-800 font-mono truncate">
+                    {reg.phone || '—'}
+                  </p>
                 </div>
               </div>
-              <div className="flex items-center gap-2 min-w-0">
-                <MapPin size={13} className="text-primary-600 shrink-0" />
+
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 flex items-center justify-center shrink-0">
+                  <MapPin size={12} className="text-primary-600" />
+                </div>
                 <div className="min-w-0">
-                  <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">District</p>
-                  <p className="font-bold text-slate-800 truncate">{districtName}</p>
+                  <p className="text-[9px] font-black uppercase tracking-wider text-slate-400">
+                    District
+                  </p>
+                  <p className="text-xs font-bold text-slate-800 truncate">
+                    {districtName}
+                  </p>
                 </div>
               </div>
             </div>
           </div>
 
           {!isConfirmed ? (
-            <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs font-bold text-center">
+            <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-amber-900 text-xs font-bold text-center leading-relaxed">
               Contact your District Admin for Cash Approval. Once approved by District Admin and Super Admin, this pass will be activated.
             </div>
           ) : (
             <>
               {submitMsg && (
-                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs font-bold flex items-center gap-2">
+                <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-800 text-xs font-bold flex items-center gap-2">
                   <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
                   <span>{submitMsg}</span>
                 </div>
               )}
 
-              {/* Day 1: Welcome Kit, Breakfast, Dinner */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
+              {/* Day 1 */}
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between px-1">
                   <span className="text-[11px] font-black uppercase tracking-wider text-slate-800">
                     Day 1 {day1Date ? `• ${day1Date}` : ''}
                   </span>
-                  <span className="text-[10px] font-bold text-slate-400">Welcome Kit • Breakfast • Dinner</span>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
+                    {day1DoneCount} / 3 Done
+                  </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {[
-                    { key: 'welcome_kit', label: 'Welcome Kit', icon: <Gift size={16} className="text-blue-600" /> },
-                    { key: 'breakfast', label: 'Breakfast', icon: <Coffee size={16} className="text-amber-600" /> },
-                    { key: 'dinner', label: 'Dinner', icon: <Moon size={16} className="text-indigo-600" /> },
-                  ].map(renderCheckItem)}
-                </div>
+                <div className="space-y-2">{day1Items.map(renderCheckItem)}</div>
               </div>
 
-              {/* Day 2: Breakfast, Lunch */}
-              <div className="space-y-2.5 pt-1">
-                <div className="flex items-center justify-between">
+              {/* Day 2 */}
+              <div className="bg-slate-50/70 border border-slate-200/80 rounded-2xl p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between px-1">
                   <span className="text-[11px] font-black uppercase tracking-wider text-slate-800">
                     Day 2 {day2Date ? `• ${day2Date}` : ''}
                   </span>
-                  <span className="text-[10px] font-bold text-slate-400">Breakfast • Lunch</span>
+                  <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600">
+                    {day2DoneCount} / 2 Done
+                  </span>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {[
-                    { key: 'day2_breakfast', label: 'Breakfast', icon: <Coffee size={16} className="text-amber-600" /> },
-                    { key: 'lunch', label: 'Lunch', icon: <Utensils size={16} className="text-orange-600" /> },
-                  ].map(renderCheckItem)}
-                </div>
+                <div className="space-y-2">{day2Items.map(renderCheckItem)}</div>
               </div>
 
               <button
                 type="button"
-                disabled={
-                  submitting ||
-                  !ALL_KEYS.some((k) => selectedItems[k] && activities[k]?.status !== 'completed')
-                }
+                disabled={submitting || selectedCount === 0}
                 onClick={handleSubmitActivities}
-                className="w-full py-3.5 px-5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-lg shadow-primary-600/20 flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99] transition-all"
+                className="w-full py-3.5 px-5 bg-gradient-to-r from-primary-600 to-indigo-600 hover:from-primary-700 hover:to-indigo-700 text-white rounded-2xl text-xs font-black uppercase tracking-wider shadow-lg shadow-primary-600/25 flex items-center justify-center gap-2 disabled:opacity-50 active:scale-[0.99] transition-all"
               >
                 {submitting ? (
                   <>
@@ -327,7 +368,11 @@ const TicketView = () => {
                 ) : (
                   <>
                     <Check size={15} />
-                    <span>Submit Selected (सबमिट करा)</span>
+                    <span>
+                      {selectedCount > 0
+                        ? `Confirm & Submit (${selectedCount})`
+                        : 'Select Items to Submit'}
+                    </span>
                   </>
                 )}
               </button>
