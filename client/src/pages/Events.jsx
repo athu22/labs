@@ -212,7 +212,7 @@ const Events = () => {
           <div
             className={`grid gap-8 ${
               filteredEvents.length === 1
-                ? 'grid-cols-1 max-w-md mx-auto'
+                ? 'grid-cols-1 max-w-4xl mx-auto'
                 : filteredEvents.length === 2
                 ? 'md:grid-cols-2 max-w-4xl mx-auto'
                 : 'md:grid-cols-2 lg:grid-cols-3'
@@ -220,16 +220,23 @@ const Events = () => {
           >
             {filteredEvents.map((event, i) => {
               const isSoldOut = (event.availableTickets ?? 1) <= 0;
+              const isSingle = filteredEvents.length === 1;
               return (
                 <motion.div
                   key={event.id}
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.05 }}
-                  className="group bg-white border border-slate-200 rounded-3xl sm:rounded-[2rem] overflow-hidden hover:border-primary-300 hover:shadow-2xl hover:shadow-primary-600/10 transition-all flex flex-col"
+                  className={`group bg-white border border-slate-200 rounded-3xl sm:rounded-[2rem] overflow-hidden hover:border-primary-300 hover:shadow-2xl hover:shadow-primary-600/10 transition-all ${
+                    isSingle ? 'flex flex-col md:grid md:grid-cols-12' : 'flex flex-col'
+                  }`}
                 >
                   {/* Clean Unobstructed Banner */}
-                  <div className="relative aspect-video overflow-hidden bg-slate-100">
+                  <div
+                    className={`relative overflow-hidden bg-slate-100 ${
+                      isSingle ? 'aspect-video md:aspect-auto md:col-span-6 md:h-full' : 'aspect-video'
+                    }`}
+                  >
                     {event.imageUrl || event.image_url ? (
                       <img
                         src={event.imageUrl || event.image_url}
@@ -244,7 +251,7 @@ const Events = () => {
                   </div>
 
                   {/* Event Details */}
-                  <div className="p-5 sm:p-6 flex-grow flex flex-col justify-between">
+                  <div className={`p-5 sm:p-6 flex-grow flex flex-col justify-between ${isSingle ? 'md:col-span-6 md:p-7' : ''}`}>
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-3">
                         <span className="px-2.5 py-1 bg-primary-50 border border-primary-100 rounded-lg text-[9px] font-black text-primary-700 uppercase tracking-wider truncate max-w-[55%]">

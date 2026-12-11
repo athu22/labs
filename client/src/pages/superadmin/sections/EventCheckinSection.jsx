@@ -31,6 +31,10 @@ const EventCheckinSection = () => {
   useEffect(() => {
     if (selectedEventId) {
       fetchRecentActivities();
+      const timer = setInterval(() => {
+        fetchRecentActivities(true);
+      }, 5000);
+      return () => clearInterval(timer);
     }
   }, [selectedEventId]);
 
@@ -50,8 +54,8 @@ const EventCheckinSection = () => {
     }
   };
 
-  const fetchRecentActivities = async () => {
-    setLoading(true);
+  const fetchRecentActivities = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const res = await eventApi.get('/checkin/recent', {
         params: selectedEventId ? { eventId: selectedEventId } : {},
@@ -60,7 +64,7 @@ const EventCheckinSection = () => {
     } catch (err) {
       console.error('[fetchRecentActivities] Error:', err);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -209,7 +213,7 @@ const EventCheckinSection = () => {
 
           <button
             type="button"
-            onClick={fetchRecentActivities}
+            onClick={() => fetchRecentActivities(false)}
             className="p-2 bg-white border border-slate-200 hover:bg-slate-50 rounded-xl text-slate-600 shadow-sm"
             title="Refresh"
           >
