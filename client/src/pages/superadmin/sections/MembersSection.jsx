@@ -255,7 +255,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     if (!selectedMemberIds || selectedMemberIds.length === 0) return;
     setDeleting(true);
     try {
-      const chunkSize = 25;
+      const chunkSize = 50;
       for (let i = 0; i < selectedMemberIds.length; i += chunkSize) {
         const chunk = selectedMemberIds.slice(i, i + chunkSize);
         const { error } = await supabase
@@ -416,22 +416,48 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     const isNoiseValue = (val) => {
       if (!val) return true;
       const lower = String(val).trim().toLowerCase();
-      return ['eligible', 'not eligible', 'male', 'female', 'yes', 'no', 'na', 'n/a', '-'].includes(lower);
+      return [
+        'eligible', 'not eligible', 'male', 'female', 'yes', 'no',
+        'na', 'n/a', 'n.a', 'n.a.', '-', '--', 'nil', 'none', 'null', 'blank', '0'
+      ].includes(lower);
     };
 
     // 1. Membership ID / Registration Number
     const memberId = getVal(
       'membership no', 'membershipno', 'membership_no', 'membership id', 'member id',
+      'member', 'member no', 'mem no',
       'registration no', 'reg no', 'membership_id', 'registration_no',
       'सदस्यता क्रमांक', 'नोंदणी क्रमांक'
     );
 
     // 2. Full Name & Parts
     let fullName = getVal(
-      'name', 'fullname', 'full name', 'member name', 'candidate name',
+      'name', 'fullname', 'full name', 'name and address', 'name & address', 'name address',
+      'member name', 'candidate name',
       'applicant name', 'practitioner name', 'owner name', 'lab owner', 'dr name',
       'नाव', 'सभासदाचे नाव', 'पूर्ण नाव'
     );
+    if (!fullName) {
+      // Fallback: find any header containing "name" (excluding father/lab/district/first/last/surname)
+      for (const rowKey of Object.keys(row)) {
+        const lowerKey = rowKey.toLowerCase();
+        if (
+          lowerKey.includes('name') &&
+          !lowerKey.includes('father') &&
+          !lowerKey.includes('lab') &&
+          !lowerKey.includes('district') &&
+          !lowerKey.includes('first') &&
+          !lowerKey.includes('last') &&
+          !lowerKey.includes('sur')
+        ) {
+          const v = row[rowKey];
+          if (v && String(v).trim()) {
+            fullName = String(v).trim();
+            break;
+          }
+        }
+      }
+    }
     let firstName = getVal('first name', 'firstname', 'पहिले नाव');
     let fatherName = getVal('father name', 'fathername', 'middle name', 'वडिलांचे नाव');
     let surname = getVal('surname', 'last name', 'lastname', 'आडनाव');
@@ -466,9 +492,11 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
 
     const phoneRaw = getVal('number', 'mobilenumber', 'mobile', 'mobile no', 'phone', 'phonenumber', 'phone no', 'contact', 'contact no', 'मोबाईल', 'मोबाईल क्र');
     let phone = extractValidPhone(phoneRaw);
-    if (!phone) {
-      // Fallback: scan row values for a 10-digit Indian mobile number
-      for (const val of Object.values(row)) {
+    if (!phone && !phoneRaw) {
+      // Fallback: scan row values for a 10-digit Indian mobile number (ignoring Membership ID)
+      for (const [k, val] of Object.entries(row)) {
+        const keyLower = k.toLowerCase();
+        if (keyLower.includes('member') || keyLower.includes('reg') || keyLower.includes('sr')) continue;
         const candidate = String(val || '').replace(/\D/g, '');
         if (candidate.length >= 10 && candidate.length <= 12) {
           const last10 = candidate.slice(-10);
@@ -523,29 +551,33 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     const rawPincode = getVal('pincode', 'pin code', 'pin', 'पिन कोड');
     const pincode = /^\d{6}$/.test(rawPincode) ? rawPincode : '';
 
-    // 6. Professional & Metadata
+    // 6. Professional & Metadata (leave blank if empty in Excel)
     const rawOrg = getVal('lab name', 'lab', 'laboratory', 'organization', 'company', 'लॅबचे नाव');
-    const organization = !isNoiseValue(rawOrg) ? rawOrg : 'Clinical Laboratory';
+    const organization = !isNoiseValue(rawOrg) ? rawOrg : null;
     const rawQual = getVal('qualification', 'degree', 'शिक्षण');
-    const qualification = !isNoiseValue(rawQual) ? rawQual : 'DMLT';
+    const qualification = !isNoiseValue(rawQual) ? rawQual : null;
     const gender = getVal('grander', 'gender', 'sex', 'लिंग');
     const age = getVal('age', 'वय');
-    const validUpto = getVal('valid up to', 'validupto', 'validity', 'expiry');
+    const validUpto = getVal('valid up to', 'validupto', 'valid', 'valid till', 'validity', 'expiry');
     const remark = getVal('remark', 'remarks', 'note', 'शेरा');
 
+    const cleanFullName = !isNoiseValue(fullName) && !/^\d+$/.test(String(fullName || '').trim())
+      ? String(fullName).trim()
+      : '';
+
     return {
-      membershipId: memberId,
-      fullName: fullName || '',
-      firstName: firstName || (fullName ? fullName.split(' ')[0] : ''),
-      fatherName: fatherName || '',
-      surname: surname || '',
+      membershipId: memberId || null,
+      fullName: cleanFullName,
+      firstName: firstName || (cleanFullName ? cleanFullName.split(' ')[0] : null),
+      fatherName: fatherName || null,
+      surname: surname || null,
       phone: phone || null,
       email: email || null,
       district: finalDistrict,
       detectedRowDistrict,
-      address,
-      taluka,
-      city,
+      address: !isNoiseValue(rawAddress) ? rawAddress : null,
+      taluka: taluka || null,
+      city: !isNoiseValue(rawCity) ? rawCity : null,
       organization,
       qualification,
       pincode: pincode || null,
@@ -651,6 +683,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
 
   const handleExcelFileChange = (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
     setImportFile(file);
@@ -675,8 +708,10 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
 
         const allNormalized = [];
 
-        // Read ALL sheets in the workbook (supports both single-sheet & multi-district-tab workbooks)
-        for (const sName of wb.SheetNames) {
+        // Read only the first sheet (Sheet1) as requested
+        const sheetsToRead = wb.SheetNames[0] ? [wb.SheetNames[0]] : [];
+
+        for (const sName of sheetsToRead) {
           const ws = wb.Sheets[sName];
           if (!ws || !ws['!ref']) continue;
 
@@ -689,7 +724,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
             const rowStr = (rows[i] || []).map((c) => String(c).toLowerCase().trim()).join(' ');
             if (
               (rowStr.includes('name') || rowStr.includes('नाव')) &&
-              (rowStr.includes('membership') || rowStr.includes('sr.no') || rowStr.includes('number') || rowStr.includes('no.') || rowStr.includes('district') || rowStr.includes('mobile') || rowStr.includes('phone'))
+              (rowStr.includes('member') || rowStr.includes('sr.no') || rowStr.includes('sr.') || rowStr.includes('number') || rowStr.includes('no.') || rowStr.includes('district') || rowStr.includes('mobile') || rowStr.includes('phone') || rowStr.includes('address'))
             ) {
               headerRowIdx = i;
               break;
@@ -735,6 +770,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
             if (!row || row.length === 0 || row.every((c) => String(c || '').trim() === '')) continue;
             const rowObj = {};
             rawHeaders.forEach((h, colIdx) => {
+              if (!h) return;
               rowObj[h] = row[colIdx] !== undefined ? String(row[colIdx]).trim() : '';
             });
             const norm = normalizeExcelRow(rowObj, effectiveDistrict);
@@ -763,7 +799,73 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     reader.readAsBinaryString(file);
   };
 
+  // Annotate preview rows with Duplicate Entry flags (same name anywhere in DB or in sheet)
+  const importPreviewAnalysis = useMemo(() => {
+    if (!importPreviewData || importPreviewData.length === 0) {
+      return { rows: [], duplicateCount: 0, newCount: 0 };
+    }
+
+    const dbNameMap = new Map();
+    const dbIdMap = new Map();
+    for (const ex of localMembers) {
+      const exName = (ex.fullName || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      const exDist = (ex.district || 'Unassigned').trim();
+      const exId = (ex.membershipId || ex.registrationNo || '').trim().toLowerCase();
+      if (exName && !dbNameMap.has(exName)) dbNameMap.set(exName, exDist);
+      if (exId && !exId.startsWith('old-') && !dbIdMap.has(exId)) dbIdMap.set(exId, exDist);
+    }
+
+    const seenInSheetName = new Set();
+    const seenInSheetId = new Set();
+    let duplicateCount = 0;
+
+    const rows = importPreviewData.map((m, idx) => {
+      const resolvedDist =
+        importDistrict === 'auto'
+          ? m.district || m.detectedRowDistrict || 'Unassigned'
+          : importDistrict || m.district;
+      const mName = (m.fullName || '').trim().replace(/\s+/g, ' ').toLowerCase();
+      const mId = (m.membershipId || '').trim().toLowerCase();
+
+      let isDuplicate = false;
+      let duplicateReason = '';
+
+      if ((mName && seenInSheetName.has(mName)) || (mId && seenInSheetId.has(mId))) {
+        isDuplicate = true;
+        duplicateReason = 'Duplicate Entry (In Sheet)';
+      } else if (mName && dbNameMap.has(mName)) {
+        isDuplicate = true;
+        duplicateReason = `Duplicate Entry (In ${dbNameMap.get(mName)})`;
+      } else if (mId && dbIdMap.has(mId)) {
+        isDuplicate = true;
+        duplicateReason = `Duplicate Entry (ID in ${dbIdMap.get(mId)})`;
+      }
+
+      if (isDuplicate) {
+        duplicateCount += 1;
+      } else {
+        if (mName) seenInSheetName.add(mName);
+        if (mId) seenInSheetId.add(mId);
+      }
+
+      return {
+        ...m,
+        _rowIndex: idx + 1,
+        district: resolvedDist,
+        isDuplicate,
+        duplicateReason,
+      };
+    });
+
+    return {
+      rows,
+      duplicateCount,
+      newCount: rows.length - duplicateCount,
+    };
+  }, [importPreviewData, importDistrict, localMembers]);
+
   const handleExecuteImport = async () => {
+    if (importing) return;
     if (!importPreviewData || importPreviewData.length === 0) {
       setImportError('No valid member records found to import.');
       return;
@@ -774,7 +876,14 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     setImportSuccess('');
 
     try {
-      const recordsToInsert = importPreviewData.map((m) => {
+      const preSkipped = importPreviewAnalysis.duplicateCount;
+      const filteredPreview = importPreviewAnalysis.rows.filter((r) => !r.isDuplicate);
+
+      if (filteredPreview.length === 0) {
+        throw new Error(`All ${preSkipped} rows are Duplicate Entries (already exist in ${importDistrict}).`);
+      }
+
+      const recordsToInsert = filteredPreview.map((m) => {
         const memId = (m.membershipId || `OLD-${Date.now().toString().slice(-6)}-${Math.floor(Math.random() * 1000)}`).trim();
         const resolvedDist =
           importDistrict === 'auto'
@@ -782,18 +891,18 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
             : importDistrict || m.district;
         return {
           full_name: m.fullName,
-          first_name: m.firstName,
-          father_name: m.fatherName,
-          surname: m.surname,
-          phone: m.phone,
-          email: m.email,
+          first_name: m.firstName || null,
+          father_name: m.fatherName || null,
+          surname: m.surname || null,
+          phone: m.phone || null,
+          email: m.email || null,
           district: resolvedDist,
-          taluka: m.taluka,
+          taluka: m.taluka || null,
           city: m.city || resolvedDist,
-          organization: m.organization || 'Clinical Laboratory',
-          qualification: m.qualification || 'DMLT',
-          address: m.address || resolvedDist,
-          pincode: m.pincode,
+          organization: m.organization || null,
+          qualification: m.qualification || null,
+          address: m.address || null,
+          pincode: m.pincode || null,
           registration_no: memId,
           membership_id: memId,
           status: 'approved',
@@ -804,7 +913,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
 
       const chunkSize = 25;
       let totalInserted = 0;
-      let skippedCount = 0;
+      let skippedCount = preSkipped;
 
       for (let i = 0; i < recordsToInsert.length; i += chunkSize) {
         const chunk = recordsToInsert.slice(i, i + chunkSize);
@@ -2076,19 +2185,35 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                 </div>
 
                 {/* Step 3: Live Preview Table (if file uploaded) */}
-                {importPreviewData.length > 0 && (
+                {importPreviewAnalysis.rows.length > 0 && (
                   <div className="space-y-3">
-                    <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
                       <div className="flex items-center gap-2">
                         <FileCheck size={16} className="text-emerald-600" />
                         <h4 className="text-xs font-black uppercase tracking-wider text-slate-800">
-                          Data Preview ({importPreviewData.length} Members in {importDistrict})
+                          Data Preview ({importPreviewAnalysis.rows.length} Rows • {importDistrict})
                         </h4>
                       </div>
-                      <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                        Ready to Import
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
+                          New: {importPreviewAnalysis.newCount}
+                        </span>
+                        {importPreviewAnalysis.duplicateCount > 0 && (
+                          <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200">
+                            Duplicate Entry: {importPreviewAnalysis.duplicateCount}
+                          </span>
+                        )}
+                      </div>
                     </div>
+
+                    {importPreviewAnalysis.duplicateCount > 0 && (
+                      <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-[11px] font-bold flex items-center gap-2">
+                        <AlertCircle size={15} className="shrink-0 text-rose-600" />
+                        <span>
+                          या शीटमध्ये <strong>{importPreviewAnalysis.duplicateCount} Duplicate Entry</strong> आढळल्या आहेत (नाव आधीच आहे). त्या खाली लाल रंगात दाखवल्या आहेत आणि अपलोड करताना आपोआप वगळल्या जातील.
+                        </span>
+                      </div>
+                    )}
 
                     <div className="border border-slate-200 rounded-2xl overflow-hidden max-h-64 overflow-y-auto custom-scrollbar">
                       <table className="w-full text-left text-xs border-collapse">
@@ -2107,10 +2232,22 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {importPreviewData.slice(0, 15).map((row, idx) => (
-                            <tr key={idx} className="hover:bg-slate-50">
-                              <td className="py-2 px-3 text-slate-400 font-mono text-[10px]">{idx + 1}</td>
-                              <td className="py-2 px-3 font-bold text-slate-900">{row.fullName}</td>
+                          {[
+                            ...importPreviewAnalysis.rows.filter((r) => r.isDuplicate),
+                            ...importPreviewAnalysis.rows.filter((r) => !r.isDuplicate).slice(0, 15),
+                          ].map((row, idx) => (
+                            <tr key={idx} className={row.isDuplicate ? 'bg-rose-50/70 hover:bg-rose-50' : 'hover:bg-slate-50'}>
+                              <td className="py-2 px-3 text-slate-400 font-mono text-[10px]">{row._rowIndex}</td>
+                              <td className="py-2 px-3 font-bold text-slate-900">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span>{row.fullName}</span>
+                                  {row.isDuplicate && (
+                                    <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-700 border border-rose-300 text-[9px] font-black uppercase tracking-wider whitespace-nowrap">
+                                      {row.duplicateReason}
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
                               <td className="py-2 px-3 font-mono font-black text-primary-700 text-[11px] whitespace-nowrap">
                                 {row.membershipId || 'AUTO-ID'}
                               </td>
@@ -2142,9 +2279,9 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                         </tbody>
                       </table>
                     </div>
-                    {importPreviewData.length > 10 && (
+                    {importPreviewAnalysis.newCount > 15 && (
                       <p className="text-[10px] text-slate-400 font-bold text-center">
-                        ...and {importPreviewData.length - 10} more rows ready for batch insertion.
+                        ...and {importPreviewAnalysis.newCount - 15} more new rows ready for batch insertion.
                       </p>
                     )}
 
@@ -2197,13 +2334,13 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                   </button>
                   <button
                     type="button"
-                    disabled={importing || importPreviewData.length === 0}
+                    disabled={importing || importPreviewAnalysis.newCount === 0}
                     onClick={handleExecuteImport}
                     className="px-7 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-lg shadow-emerald-600/20 flex items-center gap-2 disabled:opacity-50 active:scale-95 transition-all"
                   >
                     {importing ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
                     <span>
-                      Import {importPreviewData.length > 0 ? `${importPreviewData.length} Members` : 'Excel'}{' '}
+                      Import {importPreviewAnalysis.newCount > 0 ? `${importPreviewAnalysis.newCount} Members` : 'Excel'}{' '}
                       {importDistrict === 'auto' ? '(Mix Districts)' : `to ${importDistrict}`}
                     </span>
                   </button>

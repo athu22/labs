@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { LanguageContext } from '../context/LanguageContext';
 import eventApi from '../services/eventApi';
+import { supabase } from '../services/supabase';
 
 const translations = {
   en: {
@@ -82,7 +83,34 @@ const Events = () => {
       const res = await eventApi.get('/public');
       setEvents(res.data || []);
     } catch (err) {
-      console.error('[Events.jsx] Fetch failed:', err);
+      console.error('[Events.jsx] API fetch failed, using Supabase fallback:', err);
+      try {
+        const { data, error } = await supabase
+          .from('events')
+          .select('*')
+          .eq('status', 'published')
+          .order('event_date', { ascending: true });
+        if (!error && Array.isArray(data)) {
+          setEvents(
+            data.map((ev) => ({
+              ...ev,
+              imageUrl: ev.image_url || ev.imageUrl || '',
+              eventDate: ev.event_date || ev.date || '',
+              eventEndDate: ev.event_end_date || '',
+              startTime: ev.start_time || '',
+              endTime: ev.end_time || '',
+              totalCapacity: ev.total_capacity || 100,
+              bookedCount: ev.booked_count || 0,
+              availableTickets: Math.max((ev.total_capacity || 100) - (ev.booked_count || 0), 0),
+              memberFee: Number(ev.member_fee) || 0,
+              nonMemberFee: Number(ev.non_member_fee) || 0,
+              isFree: Boolean(ev.is_free),
+            }))
+          );
+        }
+      } catch (sbErr) {
+        console.error('[Events.jsx] Supabase fallback failed:', sbErr);
+      }
     } finally {
       setLoading(false);
     }
@@ -109,37 +137,38 @@ const Events = () => {
   }, [events, searchTerm, filterType]);
 
   return (
-    <div className="bg-white pt-40 pb-24">
-      {/* 1. Header Section */}
-      <section className="max-w-7xl mx-auto px-6 mb-16 text-center">
+    <div className="bg-white pt-24 sm:pt-36 pb-16 sm:pb-24">
+      {/* 1. Header Section (compact on mobile so events appear immediately) */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 mb-5 sm:mb-14 text-center">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
         >
-          <span className="text-[11px] font-black text-primary-600 uppercase tracking-[0.3em] mb-4 inline-block">
+          <span className="hidden sm:inline-block text-[11px] font-black text-primary-600 uppercase tracking-[0.3em] mb-4">
             {t.knowledgeEcosystem}
           </span>
-          <h1 className="text-4xl sm:text-5xl lg:text-7xl font-black text-slate-900 tracking-tighter mb-6 leading-tight">
+          <h1 className="text-2xl sm:text-5xl lg:text-7xl font-black text-slate-900 tracking-tight sm:tracking-tighter mb-2 sm:mb-6 leading-tight">
             {t.eventsTitle}{' '}
-            <span className="text-primary-600">{t.eventsTitleHighlight}</span> & <br className="hidden sm:block" />
+            <span className="text-primary-600">{t.eventsTitleHighlight}</span>{' '}
+            <br className="hidden sm:block" />
             {t.eventsTitleEnd}
           </h1>
-          <p className="text-slate-500 text-base sm:text-lg font-medium max-w-2xl mx-auto leading-relaxed">
+          <p className="hidden sm:block text-slate-500 text-base sm:text-lg font-medium max-w-2xl mx-auto leading-relaxed">
             {t.eventsDesc}
           </p>
         </motion.div>
       </section>
 
       {/* 2. Search & Filters Bar */}
-      <section className="max-w-7xl mx-auto px-6 mb-12">
-        <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-3 bg-slate-50 rounded-3xl border border-slate-200 shadow-sm">
-          <div className="flex items-center gap-2 px-4 w-full md:w-auto">
-            <Filter className="text-slate-400 shrink-0" size={16} />
-            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 mb-6 sm:mb-12">
+        <div className="flex flex-col md:flex-row items-center justify-between gap-3 sm:gap-4 p-2.5 sm:p-3 bg-slate-50 rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm">
+          <div className="flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-1 sm:px-4 w-full md:w-auto flex-wrap">
+            <Filter className="hidden sm:block text-slate-400 shrink-0" size={16} />
+            <span className="hidden sm:inline text-[10px] font-black text-slate-400 uppercase tracking-widest shrink-0">
               {t.sortArchitecture}:
             </span>
-            <div className="flex gap-1">
+            <div className="flex flex-wrap justify-center gap-1">
               {[
                 { id: 'all', label: t.allEvents },
                 { id: 'upcoming', label: t.upcomingEvents },
@@ -148,7 +177,7 @@ const Events = () => {
                 <button
                   key={opt.id}
                   onClick={() => setFilterType(opt.id)}
-                  className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all ${
+                  className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-wider transition-all whitespace-nowrap ${
                     filterType === opt.id
                       ? 'bg-primary-600 text-white shadow-sm'
                       : 'text-slate-600 hover:bg-slate-200/60'
@@ -161,20 +190,20 @@ const Events = () => {
           </div>
 
           <div className="relative w-full md:w-96">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+            <Search className="absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
             <input
               type="text"
               placeholder={t.searchPlaceholder}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full bg-white border border-slate-200 rounded-2xl py-2.5 pl-10 pr-4 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-primary-600/10 focus:border-primary-500 outline-none transition-all shadow-sm"
+              className="w-full bg-white border border-slate-200 rounded-xl sm:rounded-2xl py-2 sm:py-2.5 pl-9 sm:pl-10 pr-4 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-primary-600/10 focus:border-primary-500 outline-none transition-all shadow-sm"
             />
           </div>
         </div>
       </section>
 
       {/* 3. Event Cards Grid */}
-      <section className="max-w-7xl mx-auto px-6">
+      <section className="max-w-7xl mx-auto px-4 sm:px-6">
         {loading ? (
           <div className="py-24 text-center">
             <Loader2 className="animate-spin text-primary-600 mx-auto mb-4" size={32} />
@@ -190,7 +219,7 @@ const Events = () => {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: i * 0.05 }}
-                  className="group bg-white border border-slate-200 rounded-[2.5rem] overflow-hidden hover:border-primary-300 hover:shadow-2xl hover:shadow-primary-600/10 transition-all flex flex-col"
+                  className="group bg-white border border-slate-200 rounded-3xl sm:rounded-[2.5rem] overflow-hidden hover:border-primary-300 hover:shadow-2xl hover:shadow-primary-600/10 transition-all flex flex-col"
                 >
                   {/* Banner & Badges */}
                   <div className="relative aspect-video overflow-hidden bg-slate-100">
@@ -206,17 +235,13 @@ const Events = () => {
                       </div>
                     )}
 
-                    {/* Category pill */}
-                    <div className="absolute top-4 left-4">
-                      <span className="px-3 py-1 bg-white/95 backdrop-blur-md rounded-xl text-[9px] font-black text-primary-600 uppercase tracking-widest shadow-sm">
+                    {/* Category & Availability pills (never overlap on mobile) */}
+                    <div className="absolute top-3 inset-x-3 flex items-center justify-between gap-2">
+                      <span className="px-2.5 py-1 bg-white/95 backdrop-blur-md rounded-lg sm:rounded-xl text-[9px] font-black text-primary-600 uppercase tracking-wider shadow-sm truncate max-w-[52%]">
                         {event.category || 'Clinical Workshop'}
                       </span>
-                    </div>
-
-                    {/* Availability pill */}
-                    <div className="absolute top-4 right-4">
                       <span
-                        className={`px-3 py-1 rounded-xl text-[9px] font-black uppercase tracking-widest shadow-sm ${
+                        className={`px-2.5 py-1 rounded-lg sm:rounded-xl text-[9px] font-black uppercase tracking-wider shadow-sm shrink-0 ${
                           isSoldOut
                             ? 'bg-rose-500 text-white'
                             : 'bg-emerald-500 text-white'
@@ -228,7 +253,7 @@ const Events = () => {
                   </div>
 
                   {/* Event Details */}
-                  <div className="p-7 flex-grow flex flex-col justify-between">
+                  <div className="p-5 sm:p-7 flex-grow flex flex-col justify-between">
                     <div>
                       <h3 className="text-lg font-black text-slate-900 mb-3 tracking-tight leading-snug group-hover:text-primary-600 transition-colors line-clamp-2">
                         {event.title}

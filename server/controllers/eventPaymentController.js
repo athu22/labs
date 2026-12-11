@@ -37,7 +37,7 @@ const triggerRegistrationWhatsApp = async (reg, event, ticket) => {
       console.warn('[triggerRegistrationWhatsApp] PDF creation error:', pdfErr.message);
     }
 
-    await sendRegistrationConfirmation({
+    const waRes = await sendRegistrationConfirmation({
       toPhone: reg.phone,
       attendeeName: reg.full_name,
       eventName: event?.title || reg.event_title || 'ACLAP Event',
@@ -52,8 +52,10 @@ const triggerRegistrationWhatsApp = async (reg, event, ticket) => {
       registrationId: reg.id,
       ticketId: ticket.id,
     });
+    return waRes;
   } catch (err) {
     console.error('[WhatsApp Trigger Error]:', err);
+    return { success: false, error: err.message };
   }
 };
 
@@ -659,13 +661,17 @@ const verifyCashPayment = async (req, res) => {
       },
     });
 
-    // Trigger WhatsApp Confirmation
-    triggerRegistrationWhatsApp(reg, reg.events, ticket);
+    // Trigger WhatsApp Confirmation with QR PDF
+    const whatsappResult = await triggerRegistrationWhatsApp(reg, reg.events, ticket);
 
     res.json({
       verified: true,
       stage: 'final_approved',
-      message: 'मुख्य Super Admin कडून अंतिम मंजुरी पूर्ण झाली आणि डिजिटल QR तिकीट सक्रिय करण्यात आले!',
+      whatsappSent: Boolean(whatsappResult?.success),
+      whatsappError: whatsappResult?.success ? null : (whatsappResult?.error || whatsappResult?.reason || null),
+      message: whatsappResult?.success
+        ? 'मुख्य Super Admin कडून अंतिम मंजुरी पूर्ण झाली, डिजिटल QR तिकीट सक्रिय झाले आणि WhatsApp वर पाठवले गेले!'
+        : 'मुख्य Super Admin कडून अंतिम मंजुरी पूर्ण झाली आणि डिजिटल QR तिकीट सक्रिय करण्यात आले!',
       verification,
       ticket,
     });
