@@ -23,14 +23,11 @@ const normalizePhoneNumber = (phone) => {
 
 const formatDisplayDate = (dStr) => {
   if (!dStr) return 'Scheduled Date';
-  if (typeof dStr === 'string' && (dStr.includes(' - ') || dStr.includes(' to '))) return dStr;
-  try {
-    const d = new Date(dStr);
-    if (!isNaN(d.getTime())) {
-      return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' });
-    }
-  } catch (_) {}
-  return String(dStr);
+  const str = String(dStr).trim();
+  if (/^\d{2}\/\d{2}\/\d{4}/.test(str) || str.includes(' - ') || str.includes(' to ')) return str;
+  const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  return str;
 };
 
 /**

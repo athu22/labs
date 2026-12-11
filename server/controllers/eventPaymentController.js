@@ -10,6 +10,17 @@ const { generateUniqueTicketCode } = require('./eventController');
 const { sendRegistrationConfirmation } = require('../utils/whatsappService');
 const { generateAndUploadTicketPdf } = require('../utils/ticketPdfGenerator');
 
+const formatDateDDMMYYYY = (val) => {
+  if (!val) return '';
+  const str = String(val).trim();
+  if (str.includes(' to ')) {
+    return str.split(' to ').map((p) => formatDateDDMMYYYY(p)).join(' to ');
+  }
+  const m = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+  return str;
+};
+
 // Helper to trigger registration confirmation WhatsApp asynchronously
 const triggerRegistrationWhatsApp = async (reg, event, ticket) => {
   try {
@@ -17,6 +28,17 @@ const triggerRegistrationWhatsApp = async (reg, event, ticket) => {
     const ticketLink = `${clientUrl}/ticket/${ticket.ticket_code}`;
     const qrToken = ticketLink;
     const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=${encodeURIComponent(ticketLink)}`;
+
+    const rawDate =
+      event?.event_date && event?.event_end_date && event.event_end_date !== event.event_date
+        ? `${event.event_date} to ${event.event_end_date}`
+        : (event?.date || event?.event_date || '');
+    const formattedEventDate = formatDateDDMMYYYY(rawDate) || 'Scheduled Date';
+    const rawVenue = event?.venue || event?.location || '';
+    const formattedVenue =
+      rawVenue && event?.district && !rawVenue.toLowerCase().includes(event.district.toLowerCase())
+        ? `${rawVenue}, ${event.district}`
+        : (rawVenue || event?.district || 'Designated Venue');
 
     // Generate downloadable PDF ticket with crisp QR code uploaded to Supabase Storage
     let pdfUrl = null;
@@ -26,8 +48,8 @@ const triggerRegistrationWhatsApp = async (reg, event, ticket) => {
         qrToken,
         attendeeName: reg.full_name,
         eventName: event?.title || reg.event_title || 'ACLAP Event',
-        eventDate: event?.date || event?.event_date || '',
-        eventVenue: event?.venue || event?.location || '',
+        eventDate: formattedEventDate,
+        eventVenue: formattedVenue,
         memberId: reg.member_id || reg.membership_id,
         category: reg.category,
         businessName: reg.business_name || reg.organization,
@@ -44,8 +66,8 @@ const triggerRegistrationWhatsApp = async (reg, event, ticket) => {
       ticketCode: ticket.ticket_code,
       qrToken,
       qrImageUrl,
-      eventDate: event?.date || event?.event_date || '',
-      eventVenue: event?.venue || event?.location || '',
+      eventDate: formattedEventDate,
+      eventVenue: formattedVenue,
       ticketLink,
       pdfUrl,
       eventId: reg.event_id,
@@ -478,7 +500,7 @@ const verifyCashPayment = async (req, res) => {
 
     const { data: reg, error: regErr } = await supabaseAdmin
       .from('event_registrations')
-      .select(`*, events (id, title, admin_email)`)
+      .select(`*, events (id, title, date, event_date, event_end_date, start_time, end_time, venue, location, district, admin_email)`)
       .eq('id', regId)
       .single();
 
