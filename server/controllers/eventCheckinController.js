@@ -440,7 +440,7 @@ const recordActivity = async (req, res) => {
       return res.status(400).json({ error: 'ticketId and activityType are required.' });
     }
 
-    const validActivities = ['entry', 'welcome_kit', 'breakfast', 'lunch', 'dinner'];
+    const validActivities = ['entry', 'welcome_kit', 'breakfast', 'lunch', 'dinner', 'day2_breakfast'];
     if (!validActivities.includes(activityType)) {
       return res.status(400).json({ error: `Invalid activityType. Must be one of: ${validActivities.join(', ')}` });
     }
@@ -470,6 +470,7 @@ const recordActivity = async (req, res) => {
     if (activityType === 'entry' && permissions.canCheckin) isAuthorized = true;
     if (activityType === 'welcome_kit' && permissions.canDistributeWelcomeKit) isAuthorized = true;
     if (activityType === 'breakfast' && permissions.canDistributeBreakfast) isAuthorized = true;
+    if (activityType === 'day2_breakfast' && permissions.canDistributeBreakfast) isAuthorized = true;
     if (activityType === 'lunch' && permissions.canDistributeLunch) isAuthorized = true;
     if (activityType === 'dinner' && (permissions.canDistributeDinner ?? permissions.canDistributeLunch)) isAuthorized = true;
 
@@ -479,24 +480,26 @@ const recordActivity = async (req, res) => {
       });
     }
 
-    // 3. Execute atomic PostgreSQL RPC (or audit-log record for 'dinner')
+    // 3. Execute atomic PostgreSQL RPC (or audit-log record for 'dinner' / 'day2_breakfast')
     let rpcResult = null;
-    if (activityType === 'dinner') {
-      const { data: existingDinner } = await supabaseAdmin
+    if (activityType === 'dinner' || activityType === 'day2_breakfast') {
+      const auditAction =
+        activityType === 'dinner' ? 'ACTIVITY_DINNER_COMPLETED' : 'ACTIVITY_DAY2_BREAKFAST_COMPLETED';
+      const { data: existingCustom } = await supabaseAdmin
         .from('event_audit_logs')
         .select('created_at, actor_email')
         .eq('registration_id', ticketRow.registration_id)
-        .eq('action', 'ACTIVITY_DINNER_COMPLETED')
+        .eq('action', auditAction)
         .limit(1);
 
-      if (existingDinner && existingDinner.length > 0) {
+      if (existingCustom && existingCustom.length > 0) {
         return res.status(409).json({
           success: false,
           status: 'already_completed',
           activityType,
-          error: 'DINNER has already been completed.',
-          completedAt: existingDinner[0].created_at,
-          completedBy: existingDinner[0].actor_email || 'Staff',
+          error: `${activityType.replace('_', ' ').toUpperCase()} has already been completed.`,
+          completedAt: existingCustom[0].created_at,
+          completedBy: existingCustom[0].actor_email || 'Staff',
         });
       }
       rpcResult = { result: 'success', completed_at: new Date().toISOString() };

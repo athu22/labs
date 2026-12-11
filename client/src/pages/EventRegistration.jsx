@@ -623,13 +623,13 @@ const EventRegistration = () => {
                   <span className="text-[10px] font-black text-primary-600 uppercase tracking-widest">Step 3 • Member Mode</span>
                   <h2 className="text-2xl font-black text-slate-900 tracking-tight mt-1">Verify Your Member ID</h2>
                   <p className="text-xs text-slate-400 mt-1">
-                    Enter your P.M.C./A.H.P. Reg. No. or ACLAP Membership ID to auto-populate your details.
+                    Enter your ACLAP Membership ID to auto-populate your details.
                   </p>
                 </div>
 
                 <div className="p-5 bg-slate-50 border border-slate-200 rounded-2xl space-y-4">
                   <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest block">
-                    Enter Member ID / Registration No *
+                    Enter ACLAP Membership ID *
                   </label>
                   <div className="flex flex-col sm:flex-row gap-3">
                     <input

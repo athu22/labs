@@ -1068,24 +1068,27 @@ const getTicketByCode = async (req, res) => {
       .single();
 
     if (ticketRow) {
-      const [{ data: actRows }, { data: dinnerRows }] = await Promise.all([
+      const [{ data: actRows }, { data: customAuditRows }] = await Promise.all([
         supabaseAdmin
           .from('event_attendee_activities')
           .select('activity_type, completed_at, staff_email')
           .eq('registration_id', ticketRow.registration_id),
         supabaseAdmin
           .from('event_audit_logs')
-          .select('created_at, actor_email')
+          .select('action, created_at, actor_email')
           .eq('registration_id', ticketRow.registration_id)
-          .eq('action', 'ACTIVITY_DINNER_COMPLETED')
-          .limit(1),
+          .in('action', ['ACTIVITY_DINNER_COMPLETED', 'ACTIVITY_DAY2_BREAKFAST_COMPLETED']),
       ]);
       const actMap = {};
       (actRows || []).forEach((a) => { actMap[a.activity_type] = a; });
+      const dinnerRow = (customAuditRows || []).find((r) => r.action === 'ACTIVITY_DINNER_COMPLETED');
+      const day2BreakfastRow = (customAuditRows || []).find((r) => r.action === 'ACTIVITY_DAY2_BREAKFAST_COMPLETED');
       const activities = {
         welcome_kit: { status: actMap.welcome_kit ? 'completed' : 'pending', completedAt: actMap.welcome_kit?.completed_at || null },
+        breakfast: { status: actMap.breakfast ? 'completed' : 'pending', completedAt: actMap.breakfast?.completed_at || null },
         lunch: { status: actMap.lunch ? 'completed' : 'pending', completedAt: actMap.lunch?.completed_at || null },
-        dinner: { status: dinnerRows && dinnerRows.length > 0 ? 'completed' : 'pending', completedAt: dinnerRows?.[0]?.created_at || null },
+        dinner: { status: dinnerRow ? 'completed' : 'pending', completedAt: dinnerRow?.created_at || null },
+        day2_breakfast: { status: day2BreakfastRow ? 'completed' : 'pending', completedAt: day2BreakfastRow?.created_at || null },
       };
 
       return res.json({

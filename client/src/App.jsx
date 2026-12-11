@@ -61,6 +61,7 @@ const Layout = ({ children }) => {
     location.pathname.startsWith('/admin') ||
     location.pathname.startsWith('/super-admin') ||
     location.pathname.startsWith('/tally') ||
+    location.pathname.startsWith('/ticket/') ||
     location.pathname === '/scan' ||
     [
       '/admin-login',

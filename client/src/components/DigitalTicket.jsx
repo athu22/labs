@@ -181,10 +181,17 @@ const DigitalTicket = ({
       doc.text(isProvisional ? 'Not Approved (Admin & Super Admin Pending)' : 'Paid / Confirmed', 84, y);
       y += 8;
 
-      // QR Code Image
-      if (qrDataUrl) {
+      // QR Code Image (only for confirmed/approved tickets)
+      if (!isProvisional && qrDataUrl) {
         doc.addImage(qrDataUrl, 'PNG', 46, y, 56, 56);
         y += 59;
+      } else if (isProvisional) {
+        y += 8;
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(10);
+        doc.setTextColor(185, 28, 28);
+        doc.text('Contact Your District Admin for Cash Approval', 74, y, { align: 'center' });
+        y += 12;
       }
 
       // Footer note
@@ -346,33 +353,52 @@ const DigitalTicket = ({
             </div>
           </div>
 
-          {/* QR Code Centerpiece */}
-          <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 flex flex-col items-center text-center">
-            {qrDataUrl ? (
-              <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
-                <img
-                  src={qrDataUrl}
-                  alt="Ticket QR Code"
-                  className="w-44 h-44 object-contain"
-                />
+          {/* QR Code Centerpiece (hidden for unapproved Cash Pending; shows Contact District Admin message instead) */}
+          {isProvisional ? (
+            <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-6 flex flex-col items-center text-center space-y-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                <Clock size={24} />
               </div>
-            ) : (
-              <div className="w-44 h-44 bg-slate-200 animate-pulse rounded-2xl flex items-center justify-center">
-                <QrIcon size={32} className="text-slate-400" />
-              </div>
-            )}
-
-            <div className="mt-3">
-              <span className="text-[10px] font-black font-mono tracking-widest text-slate-600 bg-white border border-slate-200 px-3 py-1 rounded-md">
-                {ticketCode || registrationCode}
-              </span>
-              <p className="text-[10px] text-slate-500 font-medium mt-2 max-w-xs">
-                {isProvisional
-                  ? 'Show this provisional QR at the desk for cash payment & activation.'
-                  : 'Display this digital QR token at the event check-in counter.'}
+              <h3 className="text-base font-black text-slate-900">
+                Contact Your District Admin
+              </h3>
+              <p className="text-xs font-semibold text-slate-600 max-w-sm leading-relaxed">
+                Please contact your{' '}
+                <span className="font-black text-slate-900">
+                  {registration?.district ? `${registration.district} District Admin` : 'District Admin'}
+                </span>{' '}
+                to verify your cash payment. Once approved by District Admin and Super Admin, your QR ticket will be sent to your WhatsApp.
               </p>
+              <span className="text-[10px] font-black font-mono tracking-widest text-slate-600 bg-white border border-amber-200 px-3 py-1 rounded-md">
+                {registrationCode}
+              </span>
             </div>
-          </div>
+          ) : (
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 flex flex-col items-center text-center">
+              {qrDataUrl ? (
+                <div className="bg-white p-3 rounded-2xl border border-slate-200 shadow-sm">
+                  <img
+                    src={qrDataUrl}
+                    alt="Ticket QR Code"
+                    className="w-44 h-44 object-contain"
+                  />
+                </div>
+              ) : (
+                <div className="w-44 h-44 bg-slate-200 animate-pulse rounded-2xl flex items-center justify-center">
+                  <QrIcon size={32} className="text-slate-400" />
+                </div>
+              )}
+
+              <div className="mt-3">
+                <span className="text-[10px] font-black font-mono tracking-widest text-slate-600 bg-white border border-slate-200 px-3 py-1 rounded-md">
+                  {ticketCode || registrationCode}
+                </span>
+                <p className="text-[10px] text-slate-500 font-medium mt-2 max-w-xs">
+                  Display this digital QR token at the event check-in counter.
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Status Message */}
           {isProvisional ? (
@@ -400,20 +426,22 @@ const DigitalTicket = ({
 
       {/* Action Buttons */}
       {showActions && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 print:hidden">
+        <div className={`grid gap-3 print:hidden ${isProvisional ? 'grid-cols-3' : 'grid-cols-2 md:grid-cols-4'}`}>
           <button
             onClick={handleDownloadPdf}
             className="flex items-center justify-center gap-2 py-3 px-4 bg-slate-900 hover:bg-black text-white text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-md active:scale-95"
           >
-            <Download size={14} /> PDF Ticket
+            <Download size={14} /> PDF Pass
           </button>
 
-          <button
-            onClick={handleDownloadQr}
-            className="flex items-center justify-center gap-2 py-3 px-4 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-sm active:scale-95"
-          >
-            <QrIcon size={14} /> Save QR
-          </button>
+          {!isProvisional && (
+            <button
+              onClick={handleDownloadQr}
+              className="flex items-center justify-center gap-2 py-3 px-4 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-black uppercase tracking-wider rounded-xl transition-all shadow-sm active:scale-95"
+            >
+              <QrIcon size={14} /> Save QR
+            </button>
+          )}
 
           <button
             onClick={handlePrint}
