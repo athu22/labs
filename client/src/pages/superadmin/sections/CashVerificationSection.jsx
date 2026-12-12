@@ -47,28 +47,16 @@ const CashVerificationSection = ({ refreshParent }) => {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [pendingRes, logsRes, paidRes] = await Promise.all([
+      const [pendingRes, logsRes, paidRes] = await Promise.allSettled([
         eventApi.get('/cash/pending'),
         eventApi.get('/cash/logs'),
-        supabase
-          .from('event_registrations')
-          .select('id, registration_code, full_name, phone, email, district, city, category, member_id, total_amount, payment_method, payment_status, registration_status, status, registered_at, events (title)')
-          .eq('payment_status', 'paid')
-          .order('registered_at', { ascending: false })
-          .limit(500),
+        eventApi.get('/cash/paid'),
       ]);
-      setRegistrations(pendingRes.data || []);
-      setLogs(logsRes.data || []);
-      const distNorm = (adminDistrict || '').toLowerCase().trim();
-      const allPaid = paidRes.data || [];
-      setPaidRegistrations(
-        isSuperAdmin || !distNorm
-          ? allPaid
-          : allPaid.filter((r) => {
-              const rDist = (r.district || r.city || '').toLowerCase().trim();
-              return rDist.includes(distNorm);
-            })
-      );
+      if (pendingRes.status === 'fulfilled') setRegistrations(pendingRes.value.data || []);
+      if (logsRes.status === 'fulfilled') setLogs(logsRes.value.data || []);
+      if (paidRes.status === 'fulfilled') {
+        setPaidRegistrations(paidRes.value.data || []);
+      }
     } catch (err) {
       console.error('[CashVerificationSection]', err);
     } finally {

@@ -736,10 +736,46 @@ const getCashVerificationLogs = async (req, res) => {
   }
 };
 
+// --- Super Admin / District Admin: Paid Registrations (Cash Approved + Online Paid) ---
+const getPaidRegistrations = async (req, res) => {
+  try {
+    let query = supabaseAdmin
+      .from('event_registrations')
+      .select(`
+        *,
+        events (id, title, event_date, venue, admin_email)
+      `)
+      .eq('payment_status', 'paid')
+      .order('created_at', { ascending: false })
+      .limit(500);
+
+    const isSuperAdmin = req.user?.role === 'super-admin';
+    const userDistrict = (req.user?.district || '').trim();
+
+    if (!isSuperAdmin) {
+      if (userDistrict) {
+        query = query.or(
+          `district.ilike.%${userDistrict}%,chapter_name.ilike.%${userDistrict}%,city.ilike.%${userDistrict}%,event_admin_email.eq.${req.user.email}`
+        );
+      } else {
+        query = query.eq('event_admin_email', req.user.email);
+      }
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+    res.json(data || []);
+  } catch (err) {
+    console.error('[getPaidRegistrations]', err);
+    res.status(500).json({ error: err.message || 'Failed to load paid registrations' });
+  }
+};
+
 module.exports = {
   verifyOnlinePayment,
   handleRazorpayWebhook,
   getPendingCashRegistrations,
+  getPaidRegistrations,
   verifyCashPayment,
   getCashVerificationLogs,
 };

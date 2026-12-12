@@ -22,6 +22,7 @@ router.get('/my-registrations', optionalAuth, requireAuth, eventCtrl.getMyEventR
 
 // --- Cash Payment Verification (Super Admin & Authorized Event Staff) ---
 router.get('/cash/pending', optionalAuth, requireRole(...STAFF_ROLES), paymentCtrl.getPendingCashRegistrations);
+router.get('/cash/paid', optionalAuth, requireRole(...STAFF_ROLES), paymentCtrl.getPaidRegistrations);
 router.get('/cash/logs', optionalAuth, requireRole(...STAFF_ROLES), paymentCtrl.getCashVerificationLogs);
 router.post('/cash/:regId/verify', optionalAuth, requireRole(...STAFF_ROLES), paymentCtrl.verifyCashPayment);
 
