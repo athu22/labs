@@ -20,6 +20,7 @@ import {
   ArrowRight,
   ShieldCheck,
   ShieldAlert,
+  MessageCircle,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -43,6 +44,28 @@ const CashVerificationSection = ({ refreshParent }) => {
   const [stageFilter, setStageFilter] = useState('all'); // 'all' | 'district_pending' | 'district_approved'
   const [selectedDistrictFilter, setSelectedDistrictFilter] = useState('all');
   const [collapsedDistricts, setCollapsedDistricts] = useState({});
+  const [resendingId, setResendingId] = useState(null);
+  const [resendStatus, setResendStatus] = useState({});
+
+  const handleResendWhatsApp = async (reg) => {
+    if (!reg?.id || resendingId) return;
+    setResendingId(reg.id);
+    setResendStatus((prev) => ({ ...prev, [reg.id]: null }));
+    try {
+      const res = await eventApi.post(`/cash/${reg.id}/resend-whatsapp`);
+      setResendStatus((prev) => ({
+        ...prev,
+        [reg.id]: { ok: true, msg: res.data?.message || 'QR Sent!' },
+      }));
+    } catch (err) {
+      setResendStatus((prev) => ({
+        ...prev,
+        [reg.id]: { ok: false, msg: err.response?.data?.error || 'Send failed' },
+      }));
+    } finally {
+      setResendingId(null);
+    }
+  };
 
   const fetchData = async () => {
     setLoading(true);
@@ -604,6 +627,7 @@ const CashVerificationSection = ({ refreshParent }) => {
                         <th className="px-5 py-3.5 font-black uppercase tracking-wider text-slate-500 text-[10px]">Amount</th>
                         <th className="px-5 py-3.5 font-black uppercase tracking-wider text-slate-500 text-[10px]">Payment Mode</th>
                         <th className="px-5 py-3.5 font-black uppercase tracking-wider text-slate-500 text-[10px]">Status</th>
+                        <th className="px-5 py-3.5 font-black uppercase tracking-wider text-slate-500 text-[10px] text-right">WhatsApp QR</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -636,11 +660,33 @@ const CashVerificationSection = ({ refreshParent }) => {
                                 <CheckCircle2 size={11} /> Confirmed
                               </span>
                             </td>
+                            <td className="px-5 py-4 text-right">
+                              <div className="flex flex-col items-end gap-1">
+                                <button
+                                  type="button"
+                                  disabled={resendingId === r.id}
+                                  onClick={() => handleResendWhatsApp(r)}
+                                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+                                >
+                                  {resendingId === r.id ? (
+                                    <Loader2 size={12} className="animate-spin" />
+                                  ) : (
+                                    <MessageCircle size={12} />
+                                  )}
+                                  <span>{resendingId === r.id ? 'Sending...' : 'Resend QR'}</span>
+                                </button>
+                                {resendStatus[r.id] && (
+                                  <span className={`text-[10px] font-bold ${resendStatus[r.id].ok ? 'text-emerald-600' : 'text-rose-600'}`}>
+                                    {resendStatus[r.id].ok ? '✓ Sent on WhatsApp' : resendStatus[r.id].msg}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
                           </tr>
                         ))
                       ) : (
                         <tr>
-                          <td colSpan={6} className="px-5 py-16 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px]">
+                          <td colSpan={7} className="px-5 py-16 text-center text-slate-400 font-bold uppercase tracking-widest text-[10px]">
                             No {isCashTab ? 'Cash Approved' : 'Online Paid'} registrations found for {adminDistrict || 'this district'}
                           </td>
                         </tr>

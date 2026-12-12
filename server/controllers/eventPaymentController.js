@@ -771,11 +771,63 @@ const getPaidRegistrations = async (req, res) => {
   }
 };
 
+// --- Resend WhatsApp QR + PDF Ticket for Confirmed/Paid Registration ---
+const resendRegistrationWhatsApp = async (req, res) => {
+  try {
+    const { regId } = req.params;
+    const { data: reg, error: regErr } = await supabaseAdmin
+      .from('event_registrations')
+      .select(`*, events (id, title, date, event_date, event_end_date, start_time, end_time, venue, location, district, admin_email)`)
+      .eq('id', regId)
+      .single();
+
+    if (regErr || !reg) {
+      return res.status(404).json({ error: 'Registration not found.' });
+    }
+
+    const isSuperAdmin = req.user?.role === 'super-admin';
+    const userDistrict = (req.user?.district || '').toLowerCase().trim();
+    const regDistrict = (reg.district || reg.chapter_name || reg.city || '').toLowerCase().trim();
+    const isAssignedEventAdmin = (reg.events?.admin_email || reg.event_admin_email) === req.user.email;
+    const isDistrictAdmin = userDistrict && regDistrict.includes(userDistrict);
+
+    if (!isSuperAdmin && !isAssignedEventAdmin && !isDistrictAdmin) {
+      return res.status(403).json({
+        error: `You are authorized for ${req.user.district || 'your'} district only.`,
+      });
+    }
+
+    if (reg.payment_status !== 'paid') {
+      return res.status(400).json({ error: 'Payment is not yet completed for this registration.' });
+    }
+
+    const ticket = await issueTicketForVerifiedRegistration(reg.id, reg.event_id);
+    const whatsappResult = await triggerRegistrationWhatsApp(reg, reg.events, ticket);
+
+    if (!whatsappResult?.success) {
+      return res.status(502).json({
+        success: false,
+        error: whatsappResult?.error || whatsappResult?.reason || 'WhatsApp send failed.',
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'WhatsApp QR ticket resent successfully!',
+      ticket,
+    });
+  } catch (err) {
+    console.error('[resendRegistrationWhatsApp]', err);
+    res.status(500).json({ error: err.message || 'Failed to resend WhatsApp QR' });
+  }
+};
+
 module.exports = {
   verifyOnlinePayment,
   handleRazorpayWebhook,
   getPendingCashRegistrations,
   getPaidRegistrations,
+  resendRegistrationWhatsApp,
   verifyCashPayment,
   getCashVerificationLogs,
 };
