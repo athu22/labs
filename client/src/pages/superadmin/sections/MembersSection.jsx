@@ -2624,11 +2624,11 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div>
                       <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
-                        Mobile Number * (10 Digits for WhatsApp)
+                        {editingMemberId ? 'Mobile Number (Optional)' : 'Mobile Number * (10 Digits for WhatsApp)'}
                       </label>
                       <input
                         type="tel"
-                        required
+                        required={!editingMemberId}
                         placeholder="e.g. 9876543210"
                         value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
