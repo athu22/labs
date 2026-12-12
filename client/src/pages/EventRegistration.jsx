@@ -194,8 +194,11 @@ const EventRegistration = () => {
     : 0;
   const baseAmount = unitFee * ticketQuantity;
   // 2% Razorpay fee + 18% GST on fee = 2.36% for online payments
-  const onlineGatewayFee =
-    baseAmount > 0 ? Math.round(baseAmount * 0.0236 * 100) / 100 : 0;
+  const onlineBaseFee =
+    baseAmount > 0 ? Math.round(baseAmount * 0.02 * 100) / 100 : 0;
+  const onlineGstOnFee =
+    onlineBaseFee > 0 ? Math.round(onlineBaseFee * 0.18 * 100) / 100 : 0;
+  const onlineGatewayFee = Number((onlineBaseFee + onlineGstOnFee).toFixed(2));
   const onlineTotalAmount = Number((baseAmount + onlineGatewayFee).toFixed(2));
   const gatewayFee = paymentMethod === 'online' ? onlineGatewayFee : 0;
   const totalAmount = Number((baseAmount + gatewayFee).toFixed(2));
@@ -1039,10 +1042,16 @@ const EventRegistration = () => {
               </div>
 
               {paymentMethod === 'online' && gatewayFee > 0 && (
-                <div className="flex justify-between items-center text-xs pt-2 border-t border-slate-200">
-                  <span className="text-slate-500 font-medium">Razorpay Fee + GST (2.36%):</span>
-                  <span className="font-bold text-slate-700">+ ₹{gatewayFee.toFixed(2)}</span>
-                </div>
+                <>
+                  <div className="flex justify-between items-center text-xs pt-2 border-t border-slate-200">
+                    <span className="text-slate-500 font-medium">Razorpay Fee (2%):</span>
+                    <span className="font-bold text-slate-700">+ ₹{onlineBaseFee.toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-xs pt-2 border-t border-slate-200">
+                    <span className="text-slate-500 font-medium">GST on Razorpay Fee (18%):</span>
+                    <span className="font-bold text-slate-700">+ ₹{onlineGstOnFee.toFixed(2)}</span>
+                  </div>
+                </>
               )}
 
               <div className="flex justify-between items-center pt-3 border-t-2 border-slate-200">
@@ -1102,7 +1111,7 @@ const EventRegistration = () => {
                       <p className="text-[10px] text-slate-500 mt-1">
                         {ONLINE_PAYMENT_COMING_SOON
                           ? 'Online UPI / Card payment will be available soon. Please use Cash Payment.'
-                          : `UPI, Card, Net Banking via Razorpay (₹${baseAmount} + ₹${onlineGatewayFee.toFixed(2)} Fee & GST = ₹${onlineTotalAmount.toFixed(2)}). Instant E-Ticket.`}
+                          : `UPI, Card, Net Banking via Razorpay (₹${baseAmount} + ₹${onlineBaseFee.toFixed(2)} Fee + ₹${onlineGstOnFee.toFixed(2)} GST = ₹${onlineTotalAmount.toFixed(2)}). Instant E-Ticket.`}
                       </p>
                     </div>
                   </label>
