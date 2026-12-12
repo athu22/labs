@@ -650,7 +650,13 @@ const registerForEvent = async (req, res) => {
         unitFee = Number(eventRow.non_member_fee || 0);
       }
 
-      const totalAmount = unitFee * qty;
+      const baseAmount = unitFee * qty;
+      // Add 2.36% Razorpay gateway fee + 18% GST on fee for online payments
+      const gatewayFee =
+        paymentMethod === 'online' && baseAmount > 0
+          ? Math.round(baseAmount * 0.0236 * 100) / 100
+          : 0;
+      const totalAmount = Number((baseAmount + gatewayFee).toFixed(2));
       let paymentStatus = 'paid';
       let regStatus = 'confirmed';
 
@@ -936,6 +942,8 @@ const registerForEvent = async (req, res) => {
           registration_code: reserved.registration_code,
           event_id: eventId,
           category,
+          base_amount: baseAmount,
+          gateway_fee_gst: gatewayFee,
         },
       });
     } catch (rzpErr) {

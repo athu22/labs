@@ -192,7 +192,13 @@ const EventRegistration = () => {
       ? event.memberFee
       : event.nonMemberFee
     : 0;
-  const totalAmount = unitFee * ticketQuantity;
+  const baseAmount = unitFee * ticketQuantity;
+  // 2% Razorpay fee + 18% GST on fee = 2.36% for online payments
+  const gatewayFee =
+    paymentMethod === 'online' && baseAmount > 0
+      ? Math.round(baseAmount * 0.0236 * 100) / 100
+      : 0;
+  const totalAmount = Number((baseAmount + gatewayFee).toFixed(2));
 
   // Step 3 Next validation handler
   const handleStep3Continue = () => {
@@ -1032,10 +1038,17 @@ const EventRegistration = () => {
                 <span className="font-bold text-slate-900">{unitFee === 0 ? 'FREE' : `₹${unitFee}`}</span>
               </div>
 
+              {paymentMethod === 'online' && gatewayFee > 0 && (
+                <div className="flex justify-between items-center text-xs pt-2 border-t border-slate-200">
+                  <span className="text-slate-500 font-medium">Razorpay Fee + GST (2.36%):</span>
+                  <span className="font-bold text-slate-700">+ ₹{gatewayFee.toFixed(2)}</span>
+                </div>
+              )}
+
               <div className="flex justify-between items-center pt-3 border-t-2 border-slate-200">
                 <span className="text-sm font-black text-slate-900 uppercase">Total Amount:</span>
                 <span className="text-2xl font-black text-primary-600">
-                  {totalAmount <= 0 ? 'FREE' : `₹${totalAmount}`}
+                  {totalAmount <= 0 ? 'FREE' : `₹${gatewayFee > 0 ? totalAmount.toFixed(2) : totalAmount}`}
                 </span>
               </div>
             </div>
@@ -1158,7 +1171,7 @@ const EventRegistration = () => {
                 ) : totalAmount <= 0 ? (
                   'Confirm Free Registration'
                 ) : paymentMethod === 'online' ? (
-                  `Pay ₹${totalAmount} via Razorpay`
+                  `Pay ₹${gatewayFee > 0 ? totalAmount.toFixed(2) : totalAmount} via Razorpay`
                 ) : (
                   'Submit Cash Registration'
                 )}
