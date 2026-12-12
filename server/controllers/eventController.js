@@ -622,6 +622,20 @@ const registerForEvent = async (req, res) => {
 
     if (!rpcError && rpcReserved) {
       reserved = rpcReserved;
+      // Apply 2% Razorpay Fee + 18% GST on full base amount for online payments
+      const rpcBase = Number(reserved.unit_fee || 0) * qty;
+      if (paymentMethod === 'online' && rpcBase > 0) {
+        const rpcFee = Math.round(rpcBase * 0.02 * 100) / 100;
+        const rpcGst = Math.round(rpcBase * 0.18 * 100) / 100;
+        const rpcTotal = Number((rpcBase + rpcFee + rpcGst).toFixed(2));
+        if (Number(reserved.total_amount) !== rpcTotal) {
+          reserved.total_amount = rpcTotal;
+          await supabaseAdmin
+            .from('event_registrations')
+            .update({ total_amount: rpcTotal })
+            .eq('id', reserved.id);
+        }
+      }
     } else {
       console.warn('[registerForEvent] RPC reserve_event_registration fallback:', rpcError?.message);
 
