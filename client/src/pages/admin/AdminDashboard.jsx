@@ -12,7 +12,7 @@ import usePreventBack from '../../hooks/usePreventBack';
 // Sections
 import PendingRegistrations from './sections/PendingRegistrations';
 import RenewalsView from './sections/RenewalsView';
-import MemberManagement from './sections/MemberManagement';
+import MembersSection from '../superadmin/sections/MembersSection';
 import EventApprovals from './sections/EventApprovals';
 import CashVerificationSection from '../superadmin/sections/CashVerificationSection';
 import EventCheckinSection from '../superadmin/sections/EventCheckinSection';
@@ -349,7 +349,7 @@ const AdminDashboard = () => {
                 >
                   {activeTab === 'pending' && <PendingRegistrations registrations={registrations} refresh={fetchData} />}
                   {activeTab === 'renewals' && <RenewalsView />}
-                  {activeTab === 'members' && <MemberManagement district={adminDistrict} />}
+                  {activeTab === 'members' && <MembersSection lockedDistrict={adminDistrict} refresh={fetchData} />}
                   {activeTab === 'events' && <EventApprovals />}
                   {activeTab === 'cash-verify' && <CashVerificationSection refreshParent={fetchData} />}
                   {activeTab === 'event-checkin' && <EventCheckinSection />}

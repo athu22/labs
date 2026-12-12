@@ -57,9 +57,10 @@ const MAHARASHTRA_DISTRICTS = [
   'Wardha', 'Washim', 'Yavatmal'
 ];
 
-const MembersSection = ({ members = [], pending = [], refresh }) => {
+const MembersSection = ({ members = [], pending = [], refresh, lockedDistrict = '' }) => {
+  const normalizedLockedDistrict = (lockedDistrict || '').trim();
   const [activeSubTab, setActiveSubTab] = useState('all'); // 'all' | 'approved' | 'pending' | 'districts'
-  const [selectedDistrict, setSelectedDistrict] = useState('all');
+  const [selectedDistrict, setSelectedDistrict] = useState(normalizedLockedDistrict || 'all');
   const [expandedDistricts, setExpandedDistricts] = useState({});
   const [searchTerm, setSearchTerm] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
@@ -81,7 +82,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
 
   // Bulk Excel Import States
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
-  const [importDistrict, setImportDistrict] = useState('Kolhapur');
+  const [importDistrict, setImportDistrict] = useState(normalizedLockedDistrict || 'Kolhapur');
   const [importFile, setImportFile] = useState(null);
   const [importPreviewData, setImportPreviewData] = useState([]);
   const [importing, setImporting] = useState(false);
@@ -96,12 +97,16 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
   const printRef = useRef();
 
   useEffect(() => {
+    if (normalizedLockedDistrict) {
+      setSelectedDistrict(normalizedLockedDistrict);
+      setImportDistrict(normalizedLockedDistrict);
+    }
     if (members && members.length > 0) {
       setLocalMembers(members);
     } else {
       fetchMembersLocal();
     }
-  }, [members]);
+  }, [members, normalizedLockedDistrict]);
 
   const fetchMembersLocal = async () => {
     setLoadingLocal(true);
@@ -110,12 +115,18 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
       const seen = new Map();
       let from = 0;
       while (true) {
-        const { data: batch, error } = await supabase
+        let query = supabase
           .from('registrations')
           .select('*')
           .order('created_at', { ascending: false })
           .order('id', { ascending: true })
           .range(from, from + pageSize - 1);
+
+        if (normalizedLockedDistrict) {
+          query = query.ilike('district', normalizedLockedDistrict);
+        }
+
+        const { data: batch, error } = await query;
 
         if (error) throw error;
         if (!batch || batch.length === 0) break;
@@ -172,7 +183,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     surname: '',
     phone: '',
     email: '',
-    district: 'Kolhapur',
+    district: normalizedLockedDistrict || 'Kolhapur',
     customDistrict: '',
     taluka: '',
     city: '',
@@ -344,7 +355,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     const fName = formData.firstName.trim();
     const sName = formData.surname.trim();
     const phone = formData.phone.trim();
-    const finalDistrict = (formData.district === 'Other' ? formData.customDistrict : formData.district).trim();
+    const finalDistrict = normalizedLockedDistrict || (formData.district === 'Other' ? formData.customDistrict : formData.district).trim();
 
     if (!memId || !fName || (!editingMemberId && !phone) || !finalDistrict) {
       setFormError(
@@ -1058,9 +1069,10 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
       if (activeSubTab === 'pending' && m.status !== 'pending' && m.status !== 'verified') return false;
 
       // 2. District Filter
-      if (selectedDistrict !== 'all') {
+      const effectiveDistrict = normalizedLockedDistrict || selectedDistrict;
+      if (effectiveDistrict !== 'all') {
         const mDist = (m.district || '').toLowerCase().trim();
-        const selDist = selectedDistrict.toLowerCase().trim();
+        const selDist = effectiveDistrict.toLowerCase().trim();
         if (mDist !== selDist) return false;
       }
 
@@ -1246,7 +1258,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
             <button
               type="button"
               onClick={() => {
-                setImportDistrict(selectedDistrict !== 'all' ? selectedDistrict : 'Kolhapur');
+                setImportDistrict(normalizedLockedDistrict || (selectedDistrict !== 'all' ? selectedDistrict : 'Kolhapur'));
                 setImportFile(null);
                 setImportPreviewData([]);
                 setImportError('');
@@ -1352,7 +1364,9 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
               { id: 'all', label: 'All Members', count: totalMembersCount },
               { id: 'approved', label: 'Approved & Active', count: approvedCount },
               { id: 'pending', label: 'Pending Approvals', count: pendingCount },
-              { id: 'districts', label: 'District Directory', count: activeDistrictsList.length },
+              ...(!normalizedLockedDistrict
+                ? [{ id: 'districts', label: 'District Directory', count: activeDistrictsList.length }]
+                : []),
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -1377,28 +1391,37 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
 
           {/* Right Tools: District Select & View Mode Toggle */}
           <div className="flex items-center gap-3">
-            {/* Maharashtra District Dropdown */}
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-              <MapPin size={14} className="text-primary-600 shrink-0" />
-              <select
-                value={selectedDistrict}
-                onChange={(e) => setSelectedDistrict(e.target.value)}
-                className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer pr-1"
-              >
-                <option value="all">All Districts (सर्व जिल्हे) — {totalMembersCount}</option>
-                {activeDistrictsList.map((dist) => (
-                  <option key={dist} value={dist}>
-                    {dist} ({districtCounts[dist]})
-                  </option>
-                ))}
-                <option disabled>──────────</option>
-                {MAHARASHTRA_DISTRICTS.filter((d) => !districtCounts[d]).map((dist) => (
-                  <option key={dist} value={dist}>
-                    {dist} (0)
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* Maharashtra District Dropdown (locked for District Admin) */}
+            {normalizedLockedDistrict ? (
+              <div className="flex items-center gap-2 bg-primary-50 border border-primary-200 rounded-xl px-3.5 py-1.5">
+                <MapPin size={14} className="text-primary-600 shrink-0" />
+                <span className="text-xs font-black text-primary-800">
+                  {normalizedLockedDistrict} ({totalMembersCount})
+                </span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                <MapPin size={14} className="text-primary-600 shrink-0" />
+                <select
+                  value={selectedDistrict}
+                  onChange={(e) => setSelectedDistrict(e.target.value)}
+                  className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer pr-1"
+                >
+                  <option value="all">All Districts (सर्व जिल्हे) — {totalMembersCount}</option>
+                  {activeDistrictsList.map((dist) => (
+                    <option key={dist} value={dist}>
+                      {dist} ({districtCounts[dist]})
+                    </option>
+                  ))}
+                  <option disabled>──────────</option>
+                  {MAHARASHTRA_DISTRICTS.filter((d) => !districtCounts[d]).map((dist) => (
+                    <option key={dist} value={dist}>
+                      {dist} (0)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             {/* View Mode Toggle (Table vs Cards) */}
             <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/60">
@@ -1454,7 +1477,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
           </div>
 
           {/* Quick Active District Pill Scroller */}
-          {activeDistrictsList.length > 0 && (
+          {!normalizedLockedDistrict && activeDistrictsList.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto py-1 custom-scrollbar text-[11px]">
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 shrink-0 mr-1 flex items-center gap-1">
                 <Filter size={10} /> Territory:
@@ -2143,34 +2166,46 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                       1. Select Target District for Import (जिल्हा निवडा) *
                     </label>
                     <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleDistrictChangeForImport('auto')}
-                        className={`text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full border transition-all ${
-                          importDistrict === 'auto'
-                            ? 'bg-primary-600 text-white border-primary-600 shadow-sm'
-                            : 'bg-white text-primary-700 border-primary-300 hover:bg-primary-50'
-                        }`}
-                      >
-                        Mix District (Auto)
-                      </button>
+                      {!normalizedLockedDistrict && (
+                        <button
+                          type="button"
+                          onClick={() => handleDistrictChangeForImport('auto')}
+                          className={`text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full border transition-all ${
+                            importDistrict === 'auto'
+                              ? 'bg-primary-600 text-white border-primary-600 shadow-sm'
+                              : 'bg-white text-primary-700 border-primary-300 hover:bg-primary-50'
+                          }`}
+                        >
+                          Mix District (Auto)
+                        </button>
+                      )}
                       <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
-                        Required
+                        {normalizedLockedDistrict ? 'Locked to Your District' : 'Required'}
                       </span>
                     </div>
                   </div>
                   <p className="text-[11px] font-medium text-slate-600">
-                    {importDistrict === 'auto'
-                      ? 'मिक्स जिल्हा मोड चालू आहे: प्रत्येक सभासद एक्सेलमधील त्याच्या स्वतःच्या जिल्ह्याखाली नोंदवला जाईल.'
-                      : 'सर्व आयात केलेले सभासद या निवडलेल्या जिल्ह्यामध्ये नोंदवले जातील. मिक्स शीटसाठी "Mix District" निवडा.'}
+                    {normalizedLockedDistrict
+                      ? `सर्व आयात केलेले सभासद फक्त ${normalizedLockedDistrict} जिल्ह्यामध्ये नोंदवले जातील.`
+                      : importDistrict === 'auto'
+                        ? 'मिक्स जिल्हा मोड चालू आहे: प्रत्येक सभासद एक्सेलमधील त्याच्या स्वतःच्या जिल्ह्याखाली नोंदवला जाईल.'
+                        : 'सर्व आयात केलेले सभासद या निवडलेल्या जिल्ह्यामध्ये नोंदवले जातील. मिक्स शीटसाठी "Mix District" निवडा.'}
                   </p>
                   <div className="pt-1">
                     <select
-                      value={importDistrict}
+                      disabled={Boolean(normalizedLockedDistrict)}
+                      value={normalizedLockedDistrict || importDistrict}
                       onChange={(e) => handleDistrictChangeForImport(e.target.value)}
-                      className="w-full bg-white border border-blue-300 rounded-xl px-4 py-3 text-xs font-black text-slate-900 focus:border-primary-600 outline-none cursor-pointer shadow-sm"
+                      className={`w-full border border-blue-300 rounded-xl px-4 py-3 text-xs font-black text-slate-900 focus:border-primary-600 outline-none shadow-sm ${
+                        normalizedLockedDistrict ? 'bg-slate-100 cursor-not-allowed' : 'bg-white cursor-pointer'
+                      }`}
                     >
-                      <option value="auto">Mix District (सर्व जिल्हे मिक्स — प्रत्येक सभासद त्याच्या जिल्ह्यात जाईल)</option>
+                      {!normalizedLockedDistrict && (
+                        <option value="auto">Mix District (सर्व जिल्हे मिक्स — प्रत्येक सभासद त्याच्या जिल्ह्यात जाईल)</option>
+                      )}
+                      {normalizedLockedDistrict && !MAHARASHTRA_DISTRICTS.includes(normalizedLockedDistrict) && (
+                        <option value={normalizedLockedDistrict}>{normalizedLockedDistrict} (महाराष्ट्र)</option>
+                      )}
                       {MAHARASHTRA_DISTRICTS.map((d) => (
                         <option key={d} value={d}>
                           {d} (महाराष्ट्र)
@@ -2598,16 +2633,22 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                       </label>
                       <select
                         required
-                        value={formData.district}
+                        disabled={Boolean(normalizedLockedDistrict)}
+                        value={normalizedLockedDistrict || formData.district}
                         onChange={(e) => setFormData({ ...formData, district: e.target.value })}
-                        className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-900 focus:border-primary-600 outline-none cursor-pointer"
+                        className={`w-full border border-slate-300 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-900 focus:border-primary-600 outline-none ${
+                          normalizedLockedDistrict ? 'bg-slate-100 cursor-not-allowed' : 'bg-white cursor-pointer'
+                        }`}
                       >
+                        {normalizedLockedDistrict && !MAHARASHTRA_DISTRICTS.includes(normalizedLockedDistrict) && (
+                          <option value={normalizedLockedDistrict}>{normalizedLockedDistrict}</option>
+                        )}
                         {MAHARASHTRA_DISTRICTS.map((d) => (
                           <option key={d} value={d}>
                             {d}
                           </option>
                         ))}
-                        <option value="Other">Other / इतर</option>
+                        {!normalizedLockedDistrict && <option value="Other">Other / इतर</option>}
                       </select>
                     </div>
 
