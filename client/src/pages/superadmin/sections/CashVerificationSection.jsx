@@ -38,7 +38,7 @@ const CashVerificationSection = ({ refreshParent }) => {
   const [receiptNotes, setReceiptNotes] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [modalError, setModalError] = useState('');
-  const [activeSubTab, setActiveSubTab] = useState('pending'); // 'pending' | 'history'
+  const [activeSubTab, setActiveSubTab] = useState(isSuperAdmin ? 'history' : 'pending'); // 'pending' | 'history'
   const [stageFilter, setStageFilter] = useState('all'); // 'all' | 'district_pending' | 'district_approved'
 
   const fetchData = async () => {
@@ -371,7 +371,14 @@ const CashVerificationSection = ({ refreshParent }) => {
                   logs.map((log) => (
                     <tr key={log.id} className="hover:bg-slate-50/60">
                       <td className="px-5 py-4 font-bold text-slate-800">
-                        {log.event_registrations?.full_name || 'Attendee'}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span>{log.event_registrations?.full_name || 'Attendee'}</span>
+                          {log.event_registrations?.district && (
+                            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[9px] font-black uppercase">
+                              {log.event_registrations.district}
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[10px] text-slate-400 font-mono mt-0.5">
                           {log.event_registrations?.registration_code || ''}
                         </p>

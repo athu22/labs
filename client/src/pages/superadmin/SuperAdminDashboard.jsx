@@ -255,6 +255,7 @@ const SuperAdminDashboard = () => {
       marathiTitle: 'मान्यता व हिशोब',
       icon: <FileText size={20} strokeWidth={2.2} />,
       items: [
+        { id: 'cash-verify', name: 'Cash Approvals', icon: <Banknote size={16} /> },
         { id: 'event-approvals', name: 'Event Approvals', icon: <ShieldCheck size={16} /> },
         { id: 'renewals', name: 'Renewals Center', icon: <FileText size={16} />, badge: stats.renewalsDue || null },
         { id: 'accounting', name: 'Accounting (Tally)', icon: <TrendingUp size={16} /> },
@@ -656,6 +657,7 @@ const SuperAdminDashboard = () => {
                   <CMSSection />
                 </div>
               )}
+              {activeTab === 'cash-verify' && <CashVerificationSection refreshParent={fetchData} />}
               {activeTab === 'event-approvals' && (
                 <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-sm">
                   <SuperAdminEventApprovals />
