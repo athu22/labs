@@ -41,7 +41,8 @@ import {
   FileCheck,
   HelpCircle,
   Trash2,
-  AlertTriangle
+  AlertTriangle,
+  Edit2
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import MembershipFormPDF from '../../../components/MembershipFormPDF';
@@ -73,6 +74,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
   const [viewMode, setViewMode] = useState('table'); // 'table' | 'cards'
   const [viewingReg, setViewingReg] = useState(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingMemberId, setEditingMemberId] = useState(null);
   const [savingMember, setSavingMember] = useState(false);
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
@@ -297,7 +299,42 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     );
   };
 
-  // Add Old Member Handler
+  const openEditMember = (reg) => {
+    const parts = (reg.fullName || '').trim().split(/\s+/).filter(Boolean);
+    const fName = reg.firstName || parts[0] || '';
+    const sName = reg.surname || (parts.length >= 2 ? parts[parts.length - 1] : '');
+    const mName =
+      reg.fatherName || (parts.length >= 3 ? parts.slice(1, parts.length - 1).join(' ') : '');
+    const dist = reg.district && MAHARASHTRA_DISTRICTS.includes(reg.district) ? reg.district : 'Other';
+
+    setFormError('');
+    setFormSuccess('');
+    setEditingMemberId(reg.id);
+    setFormData({
+      membershipId: reg.membershipId || reg.registrationNo || '',
+      firstName: fName,
+      fatherName: mName,
+      surname: sName,
+      phone: reg.phone || '',
+      email: reg.email || '',
+      district: dist,
+      customDistrict: dist === 'Other' ? (reg.district || '') : '',
+      taluka: reg.taluka || '',
+      city: reg.city || '',
+      organization: reg.organization || '',
+      qualification: reg.qualification || '',
+      experience: reg.experience || '',
+      address: reg.address || '',
+      pincode: reg.pincode || '',
+      dob: reg.dob ? String(reg.dob).slice(0, 10) : '',
+      profilePhoto: reg.profilePhoto || '',
+      memberType: reg.memberType || 'old',
+      status: reg.status || 'approved',
+    });
+    setIsAddModalOpen(true);
+  };
+
+  // Add or Edit Member handler
   const handleAddOldMember = async (e) => {
     e.preventDefault();
     setFormError('');
@@ -309,8 +346,12 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     const phone = formData.phone.trim();
     const finalDistrict = (formData.district === 'Other' ? formData.customDistrict : formData.district).trim();
 
-    if (!memId || !fName || !sName || !phone || !finalDistrict) {
-      setFormError('Please fill in Member ID, First Name, Surname, Mobile Number, and District.');
+    if (!memId || !fName || (!editingMemberId && !phone) || !finalDistrict) {
+      setFormError(
+        editingMemberId
+          ? 'Please fill in Member ID, First Name, and District.'
+          : 'Please fill in Member ID, First Name, Mobile Number, and District.'
+      );
       return;
     }
 
@@ -318,43 +359,48 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
     try {
       const fullName = `${fName} ${formData.fatherName.trim()} ${sName}`.replace(/\s+/g, ' ').trim();
 
-      const insertPayload = {
+      const memberPayload = {
         full_name: fullName,
         first_name: fName,
-        father_name: formData.fatherName.trim(),
-        surname: sName,
-        phone: phone,
+        father_name: formData.fatherName.trim() || null,
+        surname: sName || null,
+        phone: phone || null,
         email: formData.email.trim() || null,
         district: finalDistrict,
-        taluka: formData.taluka.trim(),
+        taluka: formData.taluka.trim() || null,
         city: formData.city.trim() || finalDistrict,
-        organization: formData.organization.trim() || 'Clinical Laboratory',
-        qualification: formData.qualification.trim() || 'DMLT',
+        organization: formData.organization.trim() || null,
+        qualification: formData.qualification.trim() || null,
         experience: formData.experience.trim() || null,
-        address: formData.address.trim() || finalDistrict,
+        address: formData.address.trim() || null,
         pincode: formData.pincode.trim() || null,
         dob: formData.dob || null,
         profile_photo: formData.profilePhoto.trim() || null,
         registration_no: memId,
         membership_id: memId,
-        status: 'approved',
-        approved_at: new Date().toISOString(),
-        created_at: new Date().toISOString(),
       };
+
+      if (!editingMemberId) {
+        memberPayload.status = 'approved';
+        memberPayload.approved_at = new Date().toISOString();
+        memberPayload.created_at = new Date().toISOString();
+      }
 
       let lastErr = null;
       for (let attempt = 0; attempt < 5; attempt++) {
-        const { error: insErr } = await supabase.from('registrations').insert([insertPayload]);
-        if (!insErr) {
+        const { error: dbErr } = editingMemberId
+          ? await supabase.from('registrations').update(memberPayload).eq('id', editingMemberId)
+          : await supabase.from('registrations').insert([memberPayload]);
+        if (!dbErr) {
           lastErr = null;
           break;
         }
-        lastErr = insErr;
-        const msg = insErr.message || '';
+        lastErr = dbErr;
+        const msg = dbErr.message || '';
         const match = msg.match(/'([^']+)' column/) || msg.match(/column "([^"]+)" of relation/);
         const colToDrop = match?.[1];
-        if (colToDrop && insertPayload[colToDrop] !== undefined) {
-          delete insertPayload[colToDrop];
+        if (colToDrop && memberPayload[colToDrop] !== undefined) {
+          delete memberPayload[colToDrop];
           continue;
         }
         break;
@@ -362,12 +408,17 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
 
       if (lastErr) throw lastErr;
 
-      setFormSuccess(`Old Member ${fullName} (${memId}) added successfully!`);
+      setFormSuccess(
+        editingMemberId
+          ? `Member ${fullName} (${memId}) updated successfully!`
+          : `Old Member ${fullName} (${memId}) added successfully!`
+      );
       setTimeout(() => {
         setIsAddModalOpen(false);
+        setEditingMemberId(null);
         setFormData(initialFormState);
         setFormSuccess('');
-      }, 1200);
+      }, 1000);
 
       if (refresh) refresh();
       fetchMembersLocal();
@@ -1215,6 +1266,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
               onClick={() => {
                 setFormError('');
                 setFormSuccess('');
+                setEditingMemberId(null);
                 setFormData(initialFormState);
                 setIsAddModalOpen(true);
               }}
@@ -1772,6 +1824,15 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                                 title="View Membership Form & Dossier"
                               >
                                 <FileText size={14} />
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => openEditMember(reg)}
+                                className="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg transition-all"
+                                title="Edit Member (माहिती बदला)"
+                              >
+                                <Edit2 size={14} />
                               </button>
 
                               <button
@@ -2376,15 +2437,20 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                   </div>
                   <div>
                     <h3 className="text-base font-black text-slate-900">
-                      Add Old Member (जुना सभासद जोडा)
+                      {editingMemberId ? 'Edit Member Details (सभासद माहिती बदला)' : 'Add Old Member (जुना सभासद जोडा)'}
                     </h3>
                     <p className="text-xs text-slate-400 font-bold uppercase tracking-wider mt-0.5">
-                      Register offline / historical association member into digital registry
+                      {editingMemberId
+                        ? 'Update existing member profile, territory & contact details'
+                        : 'Register offline / historical association member into digital registry'}
                     </p>
                   </div>
                 </div>
                 <button
-                  onClick={() => setIsAddModalOpen(false)}
+                  onClick={() => {
+                    setIsAddModalOpen(false);
+                    setEditingMemberId(null);
+                  }}
                   className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-all"
                 >
                   <X size={18} />
@@ -2605,7 +2671,10 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                 <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => setIsAddModalOpen(false)}
+                    onClick={() => {
+                      setIsAddModalOpen(false);
+                      setEditingMemberId(null);
+                    }}
                     className="px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-500 hover:text-slate-800 transition-colors"
                   >
                     Cancel
@@ -2616,7 +2685,7 @@ const MembersSection = ({ members = [], pending = [], refresh }) => {
                     className="px-7 py-2.5 bg-primary-600 hover:bg-primary-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-lg shadow-primary-600/20 flex items-center gap-2 disabled:opacity-50 active:scale-95 transition-all"
                   >
                     {savingMember ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-                    <span>Save & Approve Old Member</span>
+                    <span>{editingMemberId ? 'Save Changes' : 'Save & Approve Old Member'}</span>
                   </button>
                 </div>
               </form>
