@@ -38,8 +38,10 @@ const CashVerificationSection = ({ refreshParent }) => {
   const [receiptNotes, setReceiptNotes] = useState('');
   const [verifying, setVerifying] = useState(false);
   const [modalError, setModalError] = useState('');
-  const [activeSubTab, setActiveSubTab] = useState(isSuperAdmin ? 'history' : 'pending'); // 'pending' | 'history'
+  const [activeSubTab, setActiveSubTab] = useState('pending'); // 'pending' | 'history'
   const [stageFilter, setStageFilter] = useState('all'); // 'all' | 'district_pending' | 'district_approved'
+  const [selectedDistrictFilter, setSelectedDistrictFilter] = useState('all');
+  const [collapsedDistricts, setCollapsedDistricts] = useState({});
 
   const fetchData = async () => {
     setLoading(true);
@@ -135,36 +137,40 @@ const CashVerificationSection = ({ refreshParent }) => {
           <div className="flex items-center gap-3">
             <h2 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
               <Banknote className="text-amber-600" size={24} />
-              {isSuperAdmin ? 'Two-Tier Cash Payment Verification' : `District Cash Desk (${adminDistrict || 'जिल्हा संकलन'})`}
+              {isSuperAdmin ? 'District-wise Cash Approvals' : `District Cash Desk (${adminDistrict || 'जिल्हा संकलन'})`}
             </h2>
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-slate-900 text-amber-400">
-              {isSuperAdmin ? 'Master Super Admin Desk' : `District Admin: ${adminDistrict}`}
+              {isSuperAdmin ? 'Admin Approved • District Wise' : `District Admin: ${adminDistrict}`}
             </span>
           </div>
           <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-1">
-            जिल्हा प्रतिनिधी पडताळणी पूर्ण होताच डिजिटल QR तिकीट सक्रिय होऊन WhatsApp वर पाठवले जाईल
+            {isSuperAdmin
+              ? 'जिल्हा अ‍ॅडमिनने मंजूर केलेल्या रोख (Cash) पेमेंटची जिल्हावार यादी'
+              : 'जिल्हा प्रतिनिधी पडताळणी पूर्ण होताच डिजिटल QR तिकीट सक्रिय होऊन WhatsApp वर पाठवले जाईल'}
           </p>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex bg-slate-100 p-1 rounded-xl">
-            <button
-              onClick={() => setActiveSubTab('pending')}
-              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${
-                activeSubTab === 'pending' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Pending ({registrations.length})
-            </button>
-            <button
-              onClick={() => setActiveSubTab('history')}
-              className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${
-                activeSubTab === 'history' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              Audit Log ({logs.length})
-            </button>
-          </div>
+          {!isSuperAdmin && (
+            <div className="flex bg-slate-100 p-1 rounded-xl">
+              <button
+                onClick={() => setActiveSubTab('pending')}
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${
+                  activeSubTab === 'pending' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Pending ({registrations.length})
+              </button>
+              <button
+                onClick={() => setActiveSubTab('history')}
+                className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider transition-all ${
+                  activeSubTab === 'history' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Audit Log ({logs.length})
+              </button>
+            </div>
+          )}
 
           <button
             onClick={fetchData}
@@ -176,7 +182,179 @@ const CashVerificationSection = ({ refreshParent }) => {
         </div>
       </div>
 
-      {activeSubTab === 'pending' ? (
+      {isSuperAdmin ? (
+        (() => {
+          const term = searchTerm.trim().toLowerCase();
+          const filteredLogs = logs.filter((log) => {
+            const dist = (log.event_registrations?.district || 'Unassigned').trim();
+            if (selectedDistrictFilter !== 'all' && dist.toLowerCase() !== selectedDistrictFilter.toLowerCase()) {
+              return false;
+            }
+            if (!term) return true;
+            const name = (log.event_registrations?.full_name || '').toLowerCase();
+            const code = (log.event_registrations?.registration_code || '').toLowerCase();
+            const evTitle = (log.events?.title || '').toLowerCase();
+            const adminEmail = (log.verified_by_email || log.verified_by || '').toLowerCase();
+            return (
+              name.includes(term) ||
+              code.includes(term) ||
+              dist.toLowerCase().includes(term) ||
+              evTitle.includes(term) ||
+              adminEmail.includes(term)
+            );
+          });
+
+          const groupedByDistrict = filteredLogs.reduce((acc, log) => {
+            const dist = (log.event_registrations?.district || 'Unassigned').trim() || 'Unassigned';
+            if (!acc[dist]) acc[dist] = [];
+            acc[dist].push(log);
+            return acc;
+          }, {});
+
+          const allDistrictNames = Array.from(
+            new Set(logs.map((l) => (l.event_registrations?.district || 'Unassigned').trim() || 'Unassigned'))
+          ).sort((a, b) => a.localeCompare(b));
+
+          const sortedDistricts = Object.keys(groupedByDistrict).sort((a, b) => a.localeCompare(b));
+          const totalApprovedAmount = filteredLogs.reduce((sum, l) => sum + Number(l.amount_received || 0), 0);
+
+          return (
+            <div className="space-y-5">
+              {/* Search & District Filter Bar */}
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="relative max-w-md w-full">
+                  <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={14} />
+                  <input
+                    type="text"
+                    placeholder="Search by attendee, code, district, event, or admin..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-10 pr-4 text-xs font-bold text-slate-800 focus:bg-white focus:border-primary-600 outline-none transition-all"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                    <MapPin size={14} className="text-primary-600 shrink-0" />
+                    <select
+                      value={selectedDistrictFilter}
+                      onChange={(e) => setSelectedDistrictFilter(e.target.value)}
+                      className="bg-transparent text-xs font-bold text-slate-800 outline-none cursor-pointer pr-1"
+                    >
+                      <option value="all">All Districts ({logs.length})</option>
+                      {allDistrictNames.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-black">
+                    {filteredLogs.length} Approved • ₹{totalApprovedAmount.toLocaleString('en-IN')}
+                  </div>
+                </div>
+              </div>
+
+              {loading ? (
+                <div className="py-24 text-center">
+                  <Loader2 className="animate-spin text-primary-600 mx-auto mb-2" size={24} />
+                  <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Loading district-wise cash approvals...</p>
+                </div>
+              ) : sortedDistricts.length === 0 ? (
+                <div className="py-20 text-center bg-slate-50 rounded-2xl border border-dashed border-slate-200 space-y-2">
+                  <CheckCircle2 className="mx-auto text-slate-300" size={32} />
+                  <h3 className="text-sm font-black text-slate-800">No District Cash Approvals Found</h3>
+                  <p className="text-xs text-slate-500">जिल्हा अ‍ॅडमिनने मंजूर केलेल्या रोख नोंदी येथे जिल्हावार दिसतील.</p>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {sortedDistricts.map((dist) => {
+                    const distLogs = groupedByDistrict[dist];
+                    const distTotal = distLogs.reduce((sum, l) => sum + Number(l.amount_received || 0), 0);
+                    const isCollapsed = Boolean(collapsedDistricts[dist]);
+
+                    return (
+                      <div key={dist} className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCollapsedDistricts((prev) => ({ ...prev, [dist]: !prev[dist] }))
+                          }
+                          className="w-full px-5 py-4 bg-slate-50/90 hover:bg-slate-100/80 border-b border-slate-200/80 flex items-center justify-between gap-4 text-left transition-colors"
+                        >
+                          <div className="flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-xl bg-primary-50 border border-primary-200 text-primary-700 flex items-center justify-center shrink-0">
+                              <MapPin size={16} />
+                            </div>
+                            <div>
+                              <h3 className="text-sm font-black text-slate-900 uppercase tracking-wide">
+                                {dist}
+                              </h3>
+                              <p className="text-[11px] font-bold text-slate-500">
+                                {distLogs.length} {distLogs.length === 1 ? 'Cash Approval' : 'Cash Approvals'}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-black">
+                              ₹{distTotal.toLocaleString('en-IN')}
+                            </span>
+                            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                              {isCollapsed ? 'Show ▼' : 'Hide ▲'}
+                            </span>
+                          </div>
+                        </button>
+
+                        {!isCollapsed && (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left text-xs">
+                              <thead className="bg-white border-b border-slate-100">
+                                <tr>
+                                  <th className="px-5 py-3 font-black uppercase tracking-wider text-slate-400 text-[10px]">Attendee & Code</th>
+                                  <th className="px-5 py-3 font-black uppercase tracking-wider text-slate-400 text-[10px]">Event</th>
+                                  <th className="px-5 py-3 font-black uppercase tracking-wider text-slate-400 text-[10px]">Amount</th>
+                                  <th className="px-5 py-3 font-black uppercase tracking-wider text-slate-400 text-[10px]">Approved By (Admin)</th>
+                                  <th className="px-5 py-3 font-black uppercase tracking-wider text-slate-400 text-[10px]">Time</th>
+                                  <th className="px-5 py-3 font-black uppercase tracking-wider text-slate-400 text-[10px]">Notes</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {distLogs.map((log) => (
+                                  <tr key={log.id} className="hover:bg-slate-50/60">
+                                    <td className="px-5 py-3.5 font-bold text-slate-800">
+                                      {log.event_registrations?.full_name || 'Attendee'}
+                                      <p className="text-[10px] text-slate-400 font-mono mt-0.5">
+                                        {log.event_registrations?.registration_code || ''}
+                                      </p>
+                                    </td>
+                                    <td className="px-5 py-3.5 font-medium text-slate-600">{log.events?.title || '—'}</td>
+                                    <td className="px-5 py-3.5 font-black text-emerald-600">₹{log.amount_received}</td>
+                                    <td className="px-5 py-3.5 text-slate-700 font-semibold">
+                                      {log.verified_by_email || log.verified_by || 'District Admin'}
+                                    </td>
+                                    <td className="px-5 py-3.5 text-slate-500 text-[11px] font-mono">
+                                      {new Date(log.verified_at).toLocaleString()}
+                                    </td>
+                                    <td className="px-5 py-3.5 text-slate-500 text-[11px] italic max-w-xs">
+                                      {log.receipt_notes || '—'}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          );
+        })()
+      ) : activeSubTab === 'pending' ? (
         <>
           {/* Controls Bar: Search & Stage Filtering */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
