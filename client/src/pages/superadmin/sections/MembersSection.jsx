@@ -57,7 +57,9 @@ const MAHARASHTRA_DISTRICTS = [
   'Wardha', 'Washim', 'Yavatmal'
 ];
 
-const MembersSection = ({ members = [], pending = [], refresh, lockedDistrict = '' }) => {
+const EMPTY_ARRAY = [];
+
+const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh, lockedDistrict = '' }) => {
   const normalizedLockedDistrict = (lockedDistrict || '').trim();
   const [activeSubTab, setActiveSubTab] = useState('all'); // 'all' | 'approved' | 'pending' | 'districts'
   const [selectedDistrict, setSelectedDistrict] = useState(normalizedLockedDistrict || 'all');
