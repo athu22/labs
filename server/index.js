@@ -17,6 +17,9 @@ app.use(
 
 // Razorpay Webhook requires raw request body for HMAC signature verification
 const { handleRazorpayWebhook } = require('./controllers/eventPaymentController');
+app.get(['/api/events/webhook/razorpay', '/api/razorpay/webhook'], (req, res) => {
+  res.json({ ok: true, message: 'Razorpay Webhook endpoint is active (expects POST from Razorpay)' });
+});
 app.post(
   ['/api/events/webhook/razorpay', '/api/razorpay/webhook'],
   express.raw({ type: 'application/json' }),

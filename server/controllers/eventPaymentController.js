@@ -290,6 +290,7 @@ const verifyOnlinePayment = async (req, res) => {
 // --- Razorpay Webhook (Reconciliation for captured/failed/refunded payments) ---
 const handleRazorpayWebhook = async (req, res) => {
   try {
+    console.log('[Razorpay Webhook] Received:', req.originalUrl);
     const signature = req.headers['x-razorpay-signature'];
     const rawBody = Buffer.isBuffer(req.body) ? req.body.toString('utf8') : JSON.stringify(req.body);
 
