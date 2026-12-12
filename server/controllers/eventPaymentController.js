@@ -708,18 +708,26 @@ const getCashVerificationLogs = async (req, res) => {
       .from('event_cash_verifications')
       .select(`
         *,
-        event_registrations (registration_code, full_name, phone, category, member_id),
+        event_registrations (registration_code, full_name, phone, category, member_id, district),
         events (title, admin_email)
       `)
       .order('verified_at', { ascending: false })
-      .limit(100);
+      .limit(200);
 
     if (error) throw error;
 
+    const userDistrict = (req.user?.district || '').toLowerCase().trim();
     const filtered =
       req.user.role === 'super-admin'
         ? data || []
-        : (data || []).filter((row) => row.events?.admin_email === req.user.email);
+        : (data || []).filter((row) => {
+            const regDist = (row.event_registrations?.district || '').toLowerCase().trim();
+            return (
+              (userDistrict && regDist.includes(userDistrict)) ||
+              row.events?.admin_email === req.user.email ||
+              row.verified_by_email === req.user.email
+            );
+          });
 
     res.json(filtered);
   } catch (err) {
