@@ -1217,19 +1217,27 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
       
       {/* 1. Executive Command Header Card */}
       <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 border-b border-slate-100 pb-6">
-          <div className="space-y-1.5">
+        <div className={`flex flex-col xl:flex-row xl:items-center justify-between gap-5 ${!normalizedLockedDistrict ? 'border-b border-slate-100 pb-6' : ''}`}>
+          <div className="space-y-1.5 min-w-0">
             <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-primary-50 border border-primary-200/70 text-primary-700 text-[10px] font-black uppercase tracking-widest">
               <span className="w-1.5 h-1.5 rounded-full bg-primary-600 animate-pulse" />
-              <span>ACLAP Registry • Maharashtra State Directory</span>
+              <span>
+                {normalizedLockedDistrict
+                  ? `ACLAP Registry • ${normalizedLockedDistrict} District`
+                  : 'ACLAP Registry • Maharashtra State Directory'}
+              </span>
             </div>
             
             <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-              Member Directory & Territory Registry
+              {normalizedLockedDistrict
+                ? `${normalizedLockedDistrict} Member Directory`
+                : 'Member Directory & Territory Registry'}
             </h1>
             
             <p className="text-slate-500 text-xs sm:text-sm font-medium">
-              Verified clinical pathology practitioners, diagnostic lab owners, and active district chapter members.
+              {normalizedLockedDistrict
+                ? `Manage, add, and update verified ACLAP members in ${normalizedLockedDistrict} district.`
+                : 'Verified clinical pathology practitioners, diagnostic lab owners, and active district chapter members.'}
             </p>
           </div>
 
@@ -1292,8 +1300,9 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
           </div>
         </div>
 
-        {/* 4 Smart KPI Telemetry Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-6">
+        {/* 4 Smart KPI Telemetry Cards (shown in Super Admin; District Admin already has KPI cards above) */}
+        {!normalizedLockedDistrict && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-6">
           <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl flex items-center gap-3.5">
             <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0 shadow-sm">
               <Users size={20} />
@@ -1354,6 +1363,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
             </div>
           </div>
         </div>
+        )}
       </div>
 
       {/* 2. Controls Deck: SubTabs + District Filter + Search Bar + View Mode Switcher */}
