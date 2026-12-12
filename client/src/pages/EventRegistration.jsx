@@ -69,8 +69,8 @@ const EventRegistration = () => {
     dob: '',
   });
 
-  // Temporary toggle while Razorpay Live activation is pending
-  const ONLINE_PAYMENT_COMING_SOON = true;
+  // Razorpay Live activation is ON
+  const ONLINE_PAYMENT_COMING_SOON = false;
 
   // Ticket quantity & payment method
   const [ticketQuantity, setTicketQuantity] = useState(1);
