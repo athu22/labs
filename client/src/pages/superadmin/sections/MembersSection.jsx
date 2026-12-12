@@ -1216,11 +1216,11 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
     <div className="space-y-6 animate-in fade-in duration-500">
       
       {/* 1. Executive Command Header Card */}
-      <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-8 shadow-sm">
-        <div className={`flex flex-col xl:flex-row xl:items-center justify-between gap-5 ${!normalizedLockedDistrict ? 'border-b border-slate-100 pb-6' : ''}`}>
+      <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-7 shadow-sm">
+        <div className={`flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-5 ${!normalizedLockedDistrict ? 'border-b border-slate-100 pb-6' : ''}`}>
           <div className="space-y-1.5 min-w-0">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-primary-50 border border-primary-200/70 text-primary-700 text-[10px] font-black uppercase tracking-widest">
-              <span className="w-1.5 h-1.5 rounded-full bg-primary-600 animate-pulse" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary-50 border border-primary-200/70 text-primary-700 text-[10px] font-black uppercase tracking-widest whitespace-nowrap">
+              <span className="w-1.5 h-1.5 rounded-full bg-primary-600 animate-pulse shrink-0" />
               <span>
                 {normalizedLockedDistrict
                   ? `ACLAP Registry • ${normalizedLockedDistrict} District`
@@ -1228,7 +1228,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
               </span>
             </div>
             
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
               {normalizedLockedDistrict
                 ? `${normalizedLockedDistrict} Member Directory`
                 : 'Member Directory & Territory Registry'}
@@ -1705,14 +1705,14 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                           title="Select All Members"
                         />
                       </th>
-                      <th className="py-3.5 px-4">Member / Practitioner</th>
-                      <th className="py-3.5 px-4">Member ID</th>
-                      <th className="py-3.5 px-4">Territory / District</th>
-                      <th className="py-3.5 px-4">Lab / Organization</th>
-                      <th className="py-3.5 px-4">Contact</th>
-                      <th className="py-3.5 px-4">Type</th>
-                      <th className="py-3.5 px-4">Status</th>
-                      <th className="py-3.5 px-4 text-right">Actions</th>
+                      <th className="py-3.5 px-3">Member / Practitioner</th>
+                      <th className="py-3.5 px-3">Member ID</th>
+                      {!normalizedLockedDistrict && <th className="py-3.5 px-3">Territory / District</th>}
+                      <th className="py-3.5 px-3">Lab / Organization</th>
+                      <th className="py-3.5 px-3">Contact</th>
+                      <th className="py-3.5 px-3">Type</th>
+                      <th className="py-3.5 px-3">Status</th>
+                      <th className="py-3.5 px-3 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 text-xs">
@@ -1770,19 +1770,21 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                             </span>
                           </td>
 
-                          {/* Territory / District */}
-                          <td className="py-3.5 px-4">
-                            <div className="space-y-0.5">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black uppercase">
-                                <MapPin size={10} /> {reg.district || 'Unassigned'}
-                              </span>
-                              {(reg.taluka || reg.city) && (
-                                <p className="text-[10px] text-slate-400 font-semibold truncate max-w-[140px]">
-                                  {[reg.taluka, reg.city].filter(Boolean).join(', ')}
-                                </p>
-                              )}
-                            </div>
-                          </td>
+                          {/* Territory / District (hidden when locked to single district) */}
+                          {!normalizedLockedDistrict && (
+                            <td className="py-3.5 px-3">
+                              <div className="space-y-0.5">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black uppercase">
+                                  <MapPin size={10} /> {reg.district || 'Unassigned'}
+                                </span>
+                                {(reg.taluka || reg.city) && (
+                                  <p className="text-[10px] text-slate-400 font-semibold truncate max-w-[140px]">
+                                    {[reg.taluka, reg.city].filter(Boolean).join(', ')}
+                                  </p>
+                                )}
+                              </div>
+                            </td>
+                          )}
 
                           {/* Lab / Organization */}
                           <td className="py-3.5 px-4">
