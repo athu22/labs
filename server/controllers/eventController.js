@@ -947,8 +947,10 @@ const registerForEvent = async (req, res) => {
           registration_code: reserved.registration_code,
           event_id: eventId,
           category,
-          base_amount: baseAmount,
-          gateway_fee_gst: gatewayFee,
+          base_amount: Number(reserved.unit_fee || 0) * qty,
+          gateway_fee_gst: Number(
+            (Number(reserved.total_amount || 0) - Number(reserved.unit_fee || 0) * qty).toFixed(2)
+          ),
         },
       });
     } catch (rzpErr) {
