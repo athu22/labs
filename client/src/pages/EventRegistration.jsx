@@ -193,11 +193,11 @@ const EventRegistration = () => {
       : event.nonMemberFee
     : 0;
   const baseAmount = unitFee * ticketQuantity;
-  // 2% Razorpay fee + 18% GST on fee = 2.36% for online payments
+  // 2% Razorpay fee + 18% GST on whole base amount for online payments
   const onlineBaseFee =
     baseAmount > 0 ? Math.round(baseAmount * 0.02 * 100) / 100 : 0;
   const onlineGstOnFee =
-    onlineBaseFee > 0 ? Math.round(onlineBaseFee * 0.18 * 100) / 100 : 0;
+    baseAmount > 0 ? Math.round(baseAmount * 0.18 * 100) / 100 : 0;
   const onlineGatewayFee = Number((onlineBaseFee + onlineGstOnFee).toFixed(2));
   const onlineTotalAmount = Number((baseAmount + onlineGatewayFee).toFixed(2));
   const gatewayFee = paymentMethod === 'online' ? onlineGatewayFee : 0;
@@ -1048,7 +1048,7 @@ const EventRegistration = () => {
                     <span className="font-bold text-slate-700">+ ₹{onlineBaseFee.toFixed(2)}</span>
                   </div>
                   <div className="flex justify-between items-center text-xs pt-2 border-t border-slate-200">
-                    <span className="text-slate-500 font-medium">GST on Razorpay Fee (18%):</span>
+                    <span className="text-slate-500 font-medium">GST (18%):</span>
                     <span className="font-bold text-slate-700">+ ₹{onlineGstOnFee.toFixed(2)}</span>
                   </div>
                 </>

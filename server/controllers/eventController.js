@@ -651,11 +651,16 @@ const registerForEvent = async (req, res) => {
       }
 
       const baseAmount = unitFee * qty;
-      // Add 2.36% Razorpay gateway fee + 18% GST on fee for online payments
-      const gatewayFee =
+      // Add 2% Razorpay gateway fee + 18% GST on whole base amount for online payments
+      const razorpayFee =
         paymentMethod === 'online' && baseAmount > 0
-          ? Math.round(baseAmount * 0.0236 * 100) / 100
+          ? Math.round(baseAmount * 0.02 * 100) / 100
           : 0;
+      const gstAmount =
+        paymentMethod === 'online' && baseAmount > 0
+          ? Math.round(baseAmount * 0.18 * 100) / 100
+          : 0;
+      const gatewayFee = Number((razorpayFee + gstAmount).toFixed(2));
       const totalAmount = Number((baseAmount + gatewayFee).toFixed(2));
       let paymentStatus = 'paid';
       let regStatus = 'confirmed';
