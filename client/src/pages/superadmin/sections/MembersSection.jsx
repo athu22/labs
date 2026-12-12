@@ -395,6 +395,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
 
       if (!editingMemberId) {
         memberPayload.status = 'approved';
+        memberPayload.member_type = normalizedLockedDistrict ? 'district_admin' : 'old';
         memberPayload.approved_at = new Date().toISOString();
         memberPayload.created_at = new Date().toISOString();
       }
@@ -969,6 +970,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
           pincode: m.pincode || null,
           registration_no: memId,
           membership_id: memId,
+          member_type: normalizedLockedDistrict ? 'district_admin' : 'old',
           status: 'approved',
           approved_at: new Date().toISOString(),
           created_at: new Date().toISOString(),
@@ -1069,6 +1071,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
       // 1. Tab Status Filter
       if (activeSubTab === 'approved' && m.status !== 'approved') return false;
       if (activeSubTab === 'pending' && m.status !== 'pending' && m.status !== 'verified') return false;
+      if (activeSubTab === 'admin_added' && m.memberType !== 'district_admin') return false;
 
       // 2. District Filter
       const effectiveDistrict = normalizedLockedDistrict || selectedDistrict;
@@ -1209,7 +1212,8 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
   const totalMembersCount = localMembers.length;
   const approvedCount = localMembers.filter((m) => m.status === 'approved').length;
   const pendingCount = localMembers.filter((m) => m.status === 'pending' || m.status === 'verified').length;
-  const oldMembersCount = localMembers.filter((m) => m.memberType === 'old').length;
+  const oldMembersCount = localMembers.filter((m) => m.memberType === 'old' || m.memberType === 'district_admin').length;
+  const adminAddedCount = localMembers.filter((m) => m.memberType === 'district_admin').length;
   const approvalRate = totalMembersCount > 0 ? Math.round((approvedCount / totalMembersCount) * 100) : 100;
 
   return (
@@ -1377,7 +1381,10 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
               { id: 'approved', label: 'Approved & Active', count: approvedCount },
               { id: 'pending', label: 'Pending Approvals', count: pendingCount },
               ...(!normalizedLockedDistrict
-                ? [{ id: 'districts', label: 'District Directory', count: activeDistrictsList.length }]
+                ? [
+                    { id: 'districts', label: 'District Directory', count: activeDistrictsList.length },
+                    { id: 'admin_added', label: 'Admin Added (जिल्हा अ‍ॅडमिन)', count: adminAddedCount },
+                  ]
                 : []),
             ].map((tab) => (
               <button
@@ -1558,7 +1565,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
             </button>
           )}
         </div>
-      ) : activeSubTab === 'districts' ? (
+      ) : activeSubTab === 'districts' || activeSubTab === 'admin_added' ? (
         /* District-wise Grouped Dropdown View */
         <div className="space-y-4">
           {(selectedDistrict !== 'all' ? [selectedDistrict] : activeDistrictsList).map((dist) => {
@@ -1719,7 +1726,8 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                     {paginatedMembers.map((reg) => {
                       const isApproved = reg.status === 'approved';
                       const isPending = reg.status === 'pending' || reg.status === 'verified';
-                      const isOld = reg.memberType === 'old';
+                      const isAdminAdded = reg.memberType === 'district_admin';
+                      const isOld = reg.memberType === 'old' || isAdminAdded;
                       const isSelected = selectedMemberIds.includes(reg.id);
 
                       return (
@@ -1821,8 +1829,12 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                           </td>
 
                           {/* Membership Type */}
-                          <td className="py-3.5 px-4">
-                            {isOld ? (
+                          <td className="py-3.5 px-3">
+                            {isAdminAdded ? (
+                              <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-black uppercase tracking-wider whitespace-nowrap">
+                                Admin Added
+                              </span>
+                            ) : isOld ? (
                               <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 text-[9px] font-black uppercase tracking-wider">
                                 Old Member
                               </span>
@@ -1945,7 +1957,8 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
           {paginatedMembers.map((reg) => {
             const isApproved = reg.status === 'approved';
             const isPending = reg.status === 'pending' || reg.status === 'verified';
-            const isOld = reg.memberType === 'old';
+            const isAdminAdded = reg.memberType === 'district_admin';
+            const isOld = reg.memberType === 'old' || isAdminAdded;
             const isSelected = selectedMemberIds.includes(reg.id);
 
             return (
@@ -1970,7 +1983,11 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                       <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[9px] font-black uppercase tracking-wider flex items-center gap-1">
                         <MapPin size={9} /> {reg.district || 'Unassigned'}
                       </span>
-                      {isOld && (
+                      {isAdminAdded ? (
+                        <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-black uppercase tracking-wider">
+                          Admin Added
+                        </span>
+                      ) : isOld && (
                         <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 text-[9px] font-black uppercase tracking-wider">
                           Old Member
                         </span>

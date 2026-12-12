@@ -100,6 +100,8 @@ const SuperAdminDashboard = () => {
     officePhone: reg.officePhone || reg.office_phone,
     dob: reg.dob || reg.date_of_birth,
     registrationNo: reg.registrationNo || reg.registration_no,
+    membershipId: reg.membershipId || reg.membership_id,
+    memberType: reg.memberType || reg.member_type || (reg.membership_id ? 'old' : 'new'),
     organization: reg.organization || reg.lab_name,
     address: reg.address || reg.lab_address,
     pincode: reg.pincode || reg.pin_code,
