@@ -194,10 +194,10 @@ const EventRegistration = () => {
     : 0;
   const baseAmount = unitFee * ticketQuantity;
   // 2% Razorpay fee + 18% GST on fee = 2.36% for online payments
-  const gatewayFee =
-    paymentMethod === 'online' && baseAmount > 0
-      ? Math.round(baseAmount * 0.0236 * 100) / 100
-      : 0;
+  const onlineGatewayFee =
+    baseAmount > 0 ? Math.round(baseAmount * 0.0236 * 100) / 100 : 0;
+  const onlineTotalAmount = Number((baseAmount + onlineGatewayFee).toFixed(2));
+  const gatewayFee = paymentMethod === 'online' ? onlineGatewayFee : 0;
   const totalAmount = Number((baseAmount + gatewayFee).toFixed(2));
 
   // Step 3 Next validation handler
@@ -1088,6 +1088,11 @@ const EventRegistration = () => {
                       <div className="flex flex-wrap items-center gap-2">
                         <CreditCard size={16} className="text-primary-600" />
                         <span className="font-black text-slate-900 text-xs uppercase">Online Payment</span>
+                        {!ONLINE_PAYMENT_COMING_SOON && event.allowOnlinePayment && baseAmount > 0 && (
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-primary-100 text-primary-700 border border-primary-200">
+                            ₹{onlineTotalAmount.toFixed(2)}
+                          </span>
+                        )}
                         {(ONLINE_PAYMENT_COMING_SOON || !event.allowOnlinePayment) && (
                           <span className="text-[9px] font-black uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
                             Coming Soon
@@ -1097,7 +1102,7 @@ const EventRegistration = () => {
                       <p className="text-[10px] text-slate-500 mt-1">
                         {ONLINE_PAYMENT_COMING_SOON
                           ? 'Online UPI / Card payment will be available soon. Please use Cash Payment.'
-                          : 'UPI, Debit / Credit Card, Net Banking via Razorpay. Instant confirmed E-Ticket.'}
+                          : `UPI, Card, Net Banking via Razorpay (₹${baseAmount} + ₹${onlineGatewayFee.toFixed(2)} Fee & GST = ₹${onlineTotalAmount.toFixed(2)}). Instant E-Ticket.`}
                       </p>
                     </div>
                   </label>
@@ -1120,12 +1125,17 @@ const EventRegistration = () => {
                       className="mt-1"
                     />
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Banknote size={16} className="text-amber-600" />
                         <span className="font-black text-slate-900 text-xs uppercase">Cash Payment</span>
+                        {baseAmount > 0 && (
+                          <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                            ₹{baseAmount}
+                          </span>
+                        )}
                       </div>
                       <p className="text-[10px] text-slate-500 mt-1">
-                        Pay cash at the event venue desk. Ticket is activated after verifier confirms payment.
+                        Pay ₹{baseAmount} cash at District Admin / venue desk (No extra charges). Ticket activates after approval.
                       </p>
                     </div>
                   </label>
