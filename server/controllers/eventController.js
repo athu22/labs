@@ -447,10 +447,49 @@ const toggleFeaturedEvent = async (req, res) => {
   }
 };
 
+// Helper: check if a Member ID already has an active/paid/pending-cash registration for this event
+const findActiveEventRegistrationByMemberId = async (eventId, candidateIds = []) => {
+  const cleanIds = Array.from(new Set(candidateIds.map((id) => (id || '').trim()).filter(Boolean)));
+  if (!eventId || cleanIds.length === 0) return null;
+
+  const orFilter = cleanIds
+    .flatMap((cid) => [`member_id.ilike.${cid}`, `membership_id.ilike.${cid}`])
+    .join(',');
+
+  const { data: existingRegs } = await supabaseAdmin
+    .from('event_registrations')
+    .select('id, registration_code, payment_status, registration_status, status')
+    .eq('event_id', eventId)
+    .or(orFilter)
+    .order('created_at', { ascending: false })
+    .limit(10);
+
+  if (!existingRegs || existingRegs.length === 0) return null;
+
+  return (
+    existingRegs.find((r) => {
+      const pay = (r.payment_status || '').toLowerCase();
+      const regSt = (r.registration_status || r.status || '').toLowerCase();
+      if (regSt === 'rejected' || regSt === 'cancelled') return false;
+      return (
+        pay === 'paid' ||
+        pay === 'cash_pending' ||
+        pay === 'district_verified' ||
+        regSt === 'confirmed' ||
+        regSt === 'pending_district_approval' ||
+        regSt === 'pending_super_admin' ||
+        regSt === 'pending_verification' ||
+        regSt === 'district_verified'
+      );
+    }) || null
+  );
+};
+
 // --- Public: Verify Member ID against existing approved members ---
 const verifyMemberId = async (req, res) => {
   try {
     const rawId = (req.body.memberId || '').trim();
+    const eventId = (req.body.eventId || '').trim();
     if (!rawId) {
       return res.status(400).json({ error: 'Please enter a valid Member ID.' });
     }
@@ -473,6 +512,24 @@ const verifyMemberId = async (req, res) => {
     }
 
     const m = matches[0];
+    const resolvedMemberId = m.membership_id || m.registration_no || rawId;
+
+    if (eventId) {
+      const existingReg = await findActiveEventRegistrationByMemberId(eventId, [
+        m.membership_id,
+        m.registration_no,
+        rawId,
+      ]);
+      if (existingReg) {
+        return res.status(409).json({
+          valid: false,
+          alreadyRegistered: true,
+          registrationCode: existingReg.registration_code,
+          error: `या Member ID (${resolvedMemberId}) वरून या इव्हेंटसाठी आधीच नोंदणी झालेली आहे (${existingReg.registration_code}). एका Member ID वरून फक्त एकदाच नोंदणी करता येते.`,
+        });
+      }
+    }
+
     const fullName =
       m.full_name ||
       [m.first_name, m.father_name, m.surname].filter(Boolean).join(' ').trim();
@@ -561,6 +618,17 @@ const registerForEvent = async (req, res) => {
       finalChapter = finalDistrict;
       finalCity = finalCity || m.city || finalDistrict;
       if (!req.body.dob && m.dob) req.body.dob = m.dob;
+
+      const existingReg = await findActiveEventRegistrationByMemberId(eventId, [
+        m.membership_id,
+        m.registration_no,
+        cleanMemberId,
+      ]);
+      if (existingReg) {
+        return res.status(409).json({
+          error: `या Member ID (${verifiedMemberId}) वरून या इव्हेंटसाठी आधीच नोंदणी झालेली आहे (${existingReg.registration_code}). एका Member ID वरून फक्त एकदाच नोंदणी करता येते.`,
+        });
+      }
     } else {
       finalDistrict = finalDistrict || 'Maharashtra';
       // Validate required Non-Member fields

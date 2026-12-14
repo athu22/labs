@@ -155,7 +155,7 @@ const EventRegistration = () => {
     setVerifyingMember(true);
     setMemberError('');
     try {
-      const res = await eventApi.post('/verify-member', { memberId: clean });
+      const res = await eventApi.post('/verify-member', { memberId: clean, eventId: id });
       if (res.data?.valid && res.data?.member) {
         setMemberVerified(true);
         const m = res.data.member;
