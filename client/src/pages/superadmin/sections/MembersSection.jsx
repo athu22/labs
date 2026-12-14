@@ -231,11 +231,52 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
     }
   };
 
-  // --- Member Deletion States & Handlers ---
+  // --- Member Deletion & Bulk ID Edit States & Handlers ---
   const [memberToDelete, setMemberToDelete] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [selectedMemberIds, setSelectedMemberIds] = useState([]);
   const [isBulkDeleteModalOpen, setIsBulkDeleteModalOpen] = useState(false);
+  const [isBulkEditIds, setIsBulkEditIds] = useState(false);
+  const [editedMemberIds, setEditedMemberIds] = useState({});
+  const [savingBulkIds, setSavingBulkIds] = useState(false);
+
+  const handleSaveBulkIds = async () => {
+    const entries = Object.entries(editedMemberIds).filter(
+      ([, val]) => (val || '').trim().length > 0
+    );
+    if (entries.length === 0) {
+      setIsBulkEditIds(false);
+      setEditedMemberIds({});
+      return;
+    }
+
+    setSavingBulkIds(true);
+    try {
+      await Promise.all(
+        entries.map(async ([memberId, newIdRaw]) => {
+          const cleanId = newIdRaw.trim();
+          const { error } = await supabase
+            .from('registrations')
+            .update({
+              membership_id: cleanId,
+              registration_no: cleanId,
+            })
+            .eq('id', memberId);
+          if (error) throw error;
+        })
+      );
+
+      setIsBulkEditIds(false);
+      setEditedMemberIds({});
+      if (refresh) refresh();
+      fetchMembersLocal();
+    } catch (err) {
+      console.error('[handleSaveBulkIds] Error:', err);
+      alert('Failed to update some Member IDs: ' + (err.message || 'Unknown error'));
+    } finally {
+      setSavingBulkIds(false);
+    }
+  };
 
   // Single Member Delete
   const handleDeleteMember = async (member) => {
@@ -1264,6 +1305,30 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
               <span>Export Excel</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => {
+                if (isBulkEditIds) {
+                  setIsBulkEditIds(false);
+                  setEditedMemberIds({});
+                } else {
+                  setViewMode('table');
+                  setActiveSubTab((prev) => (prev === 'districts' ? 'all' : prev));
+                  setEditedMemberIds({});
+                  setIsBulkEditIds(true);
+                }
+              }}
+              className={`px-3.5 py-2.5 rounded-xl border transition-all flex items-center gap-2 text-xs font-black shadow-sm active:scale-95 ${
+                isBulkEditIds
+                  ? 'bg-amber-500 text-white border-amber-500'
+                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+              }`}
+              title="Edit all Member IDs in one go"
+            >
+              <Edit2 size={14} />
+              <span>{isBulkEditIds ? 'Exit Edit IDs' : 'Edit All IDs (सर्व ID बदला)'}</span>
+            </button>
+
             {/* Bulk Import Excel Button with District Selection */}
             <button
               type="button"
@@ -1652,6 +1717,51 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
         </div>
       ) : (
         <>
+          {/* Bulk Edit Member IDs Action Bar */}
+          {isBulkEditIds && viewMode === 'table' && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="p-3.5 bg-amber-50/95 border border-amber-300 rounded-2xl flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm mb-4"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="w-7 h-7 rounded-xl bg-amber-600 text-white font-mono font-black text-xs flex items-center justify-center shadow-sm">
+                  {Object.keys(editedMemberIds).length}
+                </span>
+                <div>
+                  <p className="text-xs font-black text-amber-950">
+                    Bulk Edit Member IDs Mode ({Object.keys(editedMemberIds).length} Modified)
+                  </p>
+                  <p className="text-[10px] text-amber-700 font-semibold">
+                    खालील टेबलमध्ये सर्व सभासदांचे Member ID बदला आणि एकाच वेळी Save All IDs वर क्लिक करा.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 self-end sm:self-auto">
+                <button
+                  type="button"
+                  disabled={savingBulkIds}
+                  onClick={() => {
+                    setIsBulkEditIds(false);
+                    setEditedMemberIds({});
+                  }}
+                  className="px-3.5 py-1.5 bg-white hover:bg-slate-50 border border-amber-200 text-slate-700 rounded-xl text-xs font-bold transition-all"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={savingBulkIds || Object.keys(editedMemberIds).length === 0}
+                  onClick={handleSaveBulkIds}
+                  className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-md active:scale-95"
+                >
+                  {savingBulkIds ? <Loader2 size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
+                  <span>{savingBulkIds ? 'Saving...' : `Save All IDs (${Object.keys(editedMemberIds).length})`}</span>
+                </button>
+              </div>
+            </motion.div>
+          )}
+
           {/* Batch Selection Action Bar */}
           {selectedMemberIds.length > 0 && (
             <motion.div
@@ -1742,13 +1852,13 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                           </td>
 
                           {/* Member / Practitioner */}
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center gap-3">
-                              <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+                          <td className="py-3 px-2.5">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-xl bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
                                 {reg.profilePhoto ? (
                                   <img src={reg.profilePhoto} alt={reg.fullName} className="w-full h-full object-cover" />
                                 ) : (
-                                  <span className="text-sm font-black text-primary-600">
+                                  <span className="text-xs font-black text-primary-600">
                                     {reg.fullName?.charAt(0) || 'M'}
                                   </span>
                                 )}
@@ -1756,11 +1866,11 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                               <div className="min-w-0">
                                 <p
                                   onClick={() => setViewingReg(reg)}
-                                  className="font-black text-slate-900 group-hover:text-primary-600 cursor-pointer truncate max-w-[200px]"
+                                  className="font-black text-slate-900 group-hover:text-primary-600 cursor-pointer truncate max-w-[165px]"
                                 >
                                   {reg.fullName}
                                 </p>
-                                <p className="text-[10px] font-bold text-slate-400 truncate">
+                                <p className="text-[10px] font-bold text-slate-400 truncate max-w-[165px]">
                                   {reg.qualification || 'Clinical Practitioner'}
                                 </p>
                               </div>
@@ -1768,10 +1878,22 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                           </td>
 
                           {/* Member ID */}
-                          <td className="py-3.5 px-4">
-                            <span className="font-mono font-black text-[11px] text-primary-700 bg-primary-50 border border-primary-200/80 px-2.5 py-1 rounded-lg inline-block">
-                              {reg.membershipId || reg.registrationNo || 'UNASSIGNED'}
-                            </span>
+                          <td className="py-3 px-2.5">
+                            {isBulkEditIds ? (
+                              <input
+                                type="text"
+                                value={editedMemberIds[reg.id] ?? (reg.membershipId || reg.registrationNo || '')}
+                                onChange={(e) =>
+                                  setEditedMemberIds((prev) => ({ ...prev, [reg.id]: e.target.value }))
+                                }
+                                placeholder="Member ID"
+                                className="w-36 bg-white border-2 border-amber-400 focus:border-primary-600 rounded-lg px-2 py-1 text-[11px] font-mono font-black text-slate-900 outline-none"
+                              />
+                            ) : (
+                              <span className="font-mono font-black text-[11px] text-primary-700 bg-primary-50 border border-primary-200/80 px-2 py-1 rounded-lg inline-block">
+                                {reg.membershipId || reg.registrationNo || 'UNASSIGNED'}
+                              </span>
+                            )}
                           </td>
 
                           {/* Territory / District (hidden when locked to single district) */}
@@ -1791,15 +1913,15 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                           )}
 
                           {/* Lab / Organization */}
-                          <td className="py-3.5 px-4">
-                            <div className="flex items-center gap-1.5 text-slate-700 max-w-[180px]">
+                          <td className="py-3 px-2.5">
+                            <div className="flex items-center gap-1.5 text-slate-700 max-w-[130px]">
                               <Building size={13} className="text-slate-400 shrink-0" />
                               <span className="font-bold truncate">{reg.organization || 'Diagnostic Lab'}</span>
                             </div>
                           </td>
 
                           {/* Contact */}
-                          <td className="py-3.5 px-4">
+                          <td className="py-3 px-2.5">
                             <div className="space-y-0.5">
                               <div className="flex items-center gap-1 text-slate-700 font-semibold">
                                 <Phone size={11} className="text-slate-400" />
@@ -1817,7 +1939,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                 )}
                               </div>
                               {reg.email && (
-                                <p className="text-[10px] text-slate-400 truncate max-w-[150px]">
+                                <p className="text-[10px] text-slate-400 truncate max-w-[130px]">
                                   {reg.email}
                                 </p>
                               )}
@@ -1842,9 +1964,9 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                           </td>
 
                           {/* Status */}
-                          <td className="py-3.5 px-4">
+                          <td className="py-3 px-2.5">
                             <span
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border whitespace-nowrap ${
                                 isApproved
                                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                   : isPending
@@ -1860,8 +1982,8 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                           </td>
 
                           {/* Action Buttons */}
-                          <td className="py-3.5 px-4 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
+                          <td className="py-3 px-2.5 text-right whitespace-nowrap">
+                            <div className="flex items-center justify-end gap-1">
                               <button
                                 type="button"
                                 onClick={() => setViewingReg(reg)}
