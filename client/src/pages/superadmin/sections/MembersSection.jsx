@@ -252,6 +252,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
   const [bulkAddDistrict, setBulkAddDistrict] = useState(normalizedLockedDistrict || 'Kolhapur');
   const [bulkAddRows, setBulkAddRows] = useState(() => Array.from({ length: 5 }, createEmptyBulkRow));
   const [bulkPasteText, setBulkPasteText] = useState('');
+  const [bulkPasteColumn, setBulkPasteColumn] = useState('all'); // 'all' | 'membershipId' | 'fullName' | 'phone' | 'organization' | 'taluka'
   const [bulkAddSaving, setBulkAddSaving] = useState(false);
   const [bulkAddError, setBulkAddError] = useState('');
   const [bulkAddSuccess, setBulkAddSuccess] = useState('');
@@ -263,70 +264,36 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
       .filter(Boolean);
     if (lines.length === 0) return;
 
-    const parsed = lines.map((line) => {
-      const parts = line.includes('\t')
-        ? line.split('\t')
-        : line.includes('|')
-        ? line.split('|')
-        : line.split(',');
-      return {
-        membershipId: (parts[0] || '').trim(),
-        fullName: (parts[1] || '').trim(),
-        phone: (parts[2] || '').trim(),
-        organization: (parts[3] || '').trim(),
-        taluka: (parts[4] || '').trim(),
-      };
-    });
-    setBulkAddRows(parsed);
+    if (bulkPasteColumn !== 'all') {
+      setBulkAddRows((prev) => {
+        const next = prev.map((r) => ({ ...r }));
+        while (next.length < lines.length) {
+          next.push(createEmptyBulkRow());
+        }
+        lines.forEach((val, idx) => {
+          next[idx][bulkPasteColumn] = val;
+        });
+        return next;
+      });
+    } else {
+      const parsed = lines.map((line) => {
+        const parts = line.includes('\t')
+          ? line.split('\t')
+          : line.includes('|')
+          ? line.split('|')
+          : line.split(',');
+        return {
+          membershipId: (parts[0] || '').trim(),
+          fullName: (parts[1] || '').trim(),
+          phone: (parts[2] || '').trim(),
+          organization: (parts[3] || '').trim(),
+          taluka: (parts[4] || '').trim(),
+        };
+      });
+      setBulkAddRows(parsed);
+    }
     setBulkPasteText('');
     setBulkAddError('');
-  };
-
-  const BULK_FIELDS = ['membershipId', 'fullName', 'phone', 'organization', 'taluka'];
-
-  const handleBulkCellPaste = (e, startRowIdx, startField) => {
-    const raw = e.clipboardData?.getData('text') || '';
-    if (!raw.includes('\n') && !raw.includes('\t')) return;
-    e.preventDefault();
-
-    const lines = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
-    while (lines.length > 0 && lines[lines.length - 1].trim() === '') {
-      lines.pop();
-    }
-    if (lines.length === 0) return;
-
-    const startColIdx = Math.max(0, BULK_FIELDS.indexOf(startField));
-    setBulkAddRows((prev) => {
-      const next = prev.map((r) => ({ ...r }));
-      while (next.length < startRowIdx + lines.length) {
-        next.push(createEmptyBulkRow());
-      }
-      lines.forEach((line, offset) => {
-        const cells = line.split('\t');
-        const targetRow = next[startRowIdx + offset];
-        cells.forEach((cellVal, cOffset) => {
-          const field = BULK_FIELDS[startColIdx + cOffset];
-          if (field) {
-            targetRow[field] = cellVal.trim();
-          }
-        });
-      });
-      return next;
-    });
-    setBulkAddError('');
-  };
-
-  const handleBulkCellKeyDown = (e, rowIdx, fieldName) => {
-    if (e.key !== 'Enter') return;
-    e.preventDefault();
-    const nextRowIdx = rowIdx + 1;
-    if (nextRowIdx >= bulkAddRows.length) {
-      setBulkAddRows((prev) => [...prev, createEmptyBulkRow()]);
-    }
-    setTimeout(() => {
-      const el = document.querySelector(`[data-bulk-cell="${nextRowIdx}-${fieldName}"]`);
-      if (el) el.focus();
-    }, 0);
   };
 
   const handleBulkAddSave = async (e) => {
@@ -1438,7 +1405,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
-      
+
       {/* 1. Executive Command Header Card */}
       <div className="bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-7 shadow-sm">
         <div className={`flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-5 ${!normalizedLockedDistrict ? 'border-b border-slate-100 pb-6' : ''}`}>
@@ -1451,13 +1418,13 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                   : 'ACLAP Registry • Maharashtra State Directory'}
               </span>
             </div>
-            
+
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
               {normalizedLockedDistrict
                 ? `${normalizedLockedDistrict} Member Directory`
                 : 'Member Directory & Territory Registry'}
             </h1>
-            
+
             <p className="text-slate-500 text-xs sm:text-sm font-medium">
               {normalizedLockedDistrict
                 ? `Manage, add, and update verified ACLAP members in ${normalizedLockedDistrict} district.`
@@ -1501,11 +1468,10 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                   setIsBulkEditIds(true);
                 }
               }}
-              className={`px-3.5 py-2.5 rounded-xl border transition-all flex items-center gap-2 text-xs font-black shadow-sm active:scale-95 ${
-                isBulkEditIds
-                  ? 'bg-amber-500 text-white border-amber-500'
-                  : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
-              }`}
+              className={`px-3.5 py-2.5 rounded-xl border transition-all flex items-center gap-2 text-xs font-black shadow-sm active:scale-95 ${isBulkEditIds
+                ? 'bg-amber-500 text-white border-amber-500'
+                : 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200'
+                }`}
               title="Edit all Member IDs in one go"
             >
               <Edit2 size={14} />
@@ -1569,73 +1535,73 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
         {/* 4 Smart KPI Telemetry Cards (shown in Super Admin; District Admin already has KPI cards above) */}
         {!normalizedLockedDistrict && (
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-6">
-          <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0 shadow-sm">
-              <Users size={20} />
+            <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center shrink-0 shadow-sm">
+                <Users size={20} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total Enrolled</p>
+                <h4 className="text-xl sm:text-2xl font-black text-slate-900 font-mono leading-none mt-1">
+                  {totalMembersCount} <span className="text-xs text-slate-400 font-bold">Members</span>
+                </h4>
+                <p className="text-[10px] text-slate-500 font-bold mt-1 truncate">
+                  {oldMembersCount} Old / {totalMembersCount - oldMembersCount} Online
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Total Enrolled</p>
-              <h4 className="text-xl sm:text-2xl font-black text-slate-900 font-mono leading-none mt-1">
-                {totalMembersCount} <span className="text-xs text-slate-400 font-bold">Members</span>
-              </h4>
-              <p className="text-[10px] text-slate-500 font-bold mt-1 truncate">
-                {oldMembersCount} Old / {totalMembersCount - oldMembersCount} Online
-              </p>
-            </div>
-          </div>
 
-          <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0 shadow-sm">
-              <ShieldCheck size={20} />
+            <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center shrink-0 shadow-sm">
+                <ShieldCheck size={20} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Active & Verified</p>
+                <h4 className="text-xl sm:text-2xl font-black text-emerald-600 font-mono leading-none mt-1">
+                  {approvedCount} <span className="text-xs text-slate-400 font-bold">({approvalRate}%)</span>
+                </h4>
+                <p className="text-[10px] text-emerald-600 font-bold mt-1 truncate">
+                  Eligible for Event ID Check
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Active & Verified</p>
-              <h4 className="text-xl sm:text-2xl font-black text-emerald-600 font-mono leading-none mt-1">
-                {approvedCount} <span className="text-xs text-slate-400 font-bold">({approvalRate}%)</span>
-              </h4>
-              <p className="text-[10px] text-emerald-600 font-bold mt-1 truncate">
-                Eligible for Event ID Check
-              </p>
-            </div>
-          </div>
 
-          <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0 shadow-sm">
-              <Clock size={20} />
+            <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0 shadow-sm">
+                <Clock size={20} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Awaiting Review</p>
+                <h4 className="text-xl sm:text-2xl font-black text-amber-600 font-mono leading-none mt-1">
+                  {pendingCount} <span className="text-xs text-slate-400 font-bold">Queue</span>
+                </h4>
+                <p className="text-[10px] text-slate-500 font-bold mt-1 truncate">
+                  {pendingCount > 0 ? 'Action required' : 'Zero backlog'}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Awaiting Review</p>
-              <h4 className="text-xl sm:text-2xl font-black text-amber-600 font-mono leading-none mt-1">
-                {pendingCount} <span className="text-xs text-slate-400 font-bold">Queue</span>
-              </h4>
-              <p className="text-[10px] text-slate-500 font-bold mt-1 truncate">
-                {pendingCount > 0 ? 'Action required' : 'Zero backlog'}
-              </p>
-            </div>
-          </div>
 
-          <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl flex items-center gap-3.5">
-            <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0 shadow-sm">
-              <MapPin size={20} />
-            </div>
-            <div className="min-w-0">
-              <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Districts Active</p>
-              <h4 className="text-xl sm:text-2xl font-black text-slate-900 font-mono leading-none mt-1">
-                {activeDistrictsList.length} <span className="text-xs text-slate-400 font-bold">/ 36</span>
-              </h4>
-              <p className="text-[10px] text-blue-600 font-bold mt-1 truncate">
-                {Math.round((activeDistrictsList.length / 36) * 100)}% Maharashtra Span
-              </p>
+            <div className="p-4 bg-slate-50/80 border border-slate-200/80 rounded-2xl flex items-center gap-3.5">
+              <div className="w-11 h-11 rounded-2xl bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center shrink-0 shadow-sm">
+                <MapPin size={20} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">Districts Active</p>
+                <h4 className="text-xl sm:text-2xl font-black text-slate-900 font-mono leading-none mt-1">
+                  {activeDistrictsList.length} <span className="text-xs text-slate-400 font-bold">/ 36</span>
+                </h4>
+                <p className="text-[10px] text-blue-600 font-bold mt-1 truncate">
+                  {Math.round((activeDistrictsList.length / 36) * 100)}% Maharashtra Span
+                </p>
+              </div>
             </div>
           </div>
-        </div>
         )}
       </div>
 
       {/* 2. Controls Deck: SubTabs + District Filter + Search Bar + View Mode Switcher */}
       <div className="bg-white border border-slate-200/90 rounded-3xl p-5 shadow-sm space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          
+
           {/* Sub-Tabs Pills */}
           <div className="flex flex-wrap items-center gap-1.5 bg-slate-100/80 p-1 rounded-2xl border border-slate-200/50">
             {[
@@ -1644,25 +1610,23 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
               { id: 'pending', label: 'Pending Approvals', count: pendingCount },
               ...(!normalizedLockedDistrict
                 ? [
-                    { id: 'districts', label: 'District Directory', count: activeDistrictsList.length },
-                    { id: 'admin_added', label: 'Admin Added (जिल्हा अ‍ॅडमिन)', count: adminAddedCount },
-                  ]
+                  { id: 'districts', label: 'District Directory', count: activeDistrictsList.length },
+                  { id: 'admin_added', label: 'Admin Added (जिल्हा अ‍ॅडमिन)', count: adminAddedCount },
+                ]
                 : []),
             ].map((tab) => (
               <button
                 key={tab.id}
                 onClick={() => setActiveSubTab(tab.id)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 ${
-                  activeSubTab === tab.id
-                    ? 'bg-white text-slate-900 shadow-sm border border-slate-200/80'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-black transition-all flex items-center gap-2 ${activeSubTab === tab.id
+                  ? 'bg-white text-slate-900 shadow-sm border border-slate-200/80'
+                  : 'text-slate-500 hover:text-slate-900'
+                  }`}
               >
                 <span>{tab.label}</span>
                 <span
-                  className={`text-[10px] px-2 py-0.2 rounded-full ${
-                    activeSubTab === tab.id ? 'bg-primary-100 text-primary-700 font-black' : 'bg-slate-200 text-slate-600'
-                  }`}
+                  className={`text-[10px] px-2 py-0.2 rounded-full ${activeSubTab === tab.id ? 'bg-primary-100 text-primary-700 font-black' : 'bg-slate-200 text-slate-600'
+                    }`}
                 >
                   {tab.count}
                 </span>
@@ -1709,11 +1673,10 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
               <button
                 type="button"
                 onClick={() => setViewMode('table')}
-                className={`p-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
-                  viewMode === 'table'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
+                className={`p-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${viewMode === 'table'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-900'
+                  }`}
                 title="Dense Data Table View"
               >
                 <TableIcon size={14} />
@@ -1722,11 +1685,10 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
               <button
                 type="button"
                 onClick={() => setViewMode('cards')}
-                className={`p-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${
-                  viewMode === 'cards'
-                    ? 'bg-white text-slate-900 shadow-sm'
-                    : 'text-slate-500 hover:text-slate-900'
-                }`}
+                className={`p-1.5 rounded-lg text-xs font-black transition-all flex items-center gap-1.5 ${viewMode === 'cards'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-500 hover:text-slate-900'
+                  }`}
                 title="Cards Grid View"
               >
                 <LayoutGrid size={14} />
@@ -1765,11 +1727,10 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
               </span>
               <button
                 onClick={() => setSelectedDistrict('all')}
-                className={`px-2.5 py-1 rounded-lg font-bold shrink-0 transition-all ${
-                  selectedDistrict === 'all'
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
-                }`}
+                className={`px-2.5 py-1 rounded-lg font-bold shrink-0 transition-all ${selectedDistrict === 'all'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 hover:bg-slate-200 text-slate-600'
+                  }`}
               >
                 All ({totalMembersCount})
               </button>
@@ -1777,17 +1738,15 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                 <button
                   key={dist}
                   onClick={() => setSelectedDistrict(dist)}
-                  className={`px-2.5 py-1 rounded-lg font-bold shrink-0 transition-all flex items-center gap-1.5 ${
-                    selectedDistrict === dist
-                      ? 'bg-primary-600 text-white shadow-sm'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                  }`}
+                  className={`px-2.5 py-1 rounded-lg font-bold shrink-0 transition-all flex items-center gap-1.5 ${selectedDistrict === dist
+                    ? 'bg-primary-600 text-white shadow-sm'
+                    : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                    }`}
                 >
                   <MapPin size={10} />
                   <span>{dist}</span>
-                  <span className={`text-[9px] px-1.5 py-0.2 rounded-full ${
-                    selectedDistrict === dist ? 'bg-primary-700 text-white' : 'bg-slate-200 text-slate-700'
-                  }`}>
+                  <span className={`text-[9px] px-1.5 py-0.2 rounded-full ${selectedDistrict === dist ? 'bg-primary-700 text-white' : 'bg-slate-200 text-slate-700'
+                    }`}>
                     {districtCounts[dist]}
                   </span>
                 </button>
@@ -1886,11 +1845,10 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                 {member.membershipId || member.registrationNo || 'NO-ID'}
                               </span>
                               <span
-                                className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${
-                                  member.status === 'approved'
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-amber-100 text-amber-800'
-                                }`}
+                                className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider ${member.status === 'approved'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-amber-100 text-amber-800'
+                                  }`}
                               >
                                 {member.status}
                               </span>
@@ -2167,17 +2125,15 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                           {/* Status */}
                           <td className="py-3 px-2.5">
                             <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border whitespace-nowrap ${
-                                isApproved
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : isPending
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border whitespace-nowrap ${isApproved
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : isPending
                                   ? 'bg-amber-50 text-amber-700 border-amber-200'
                                   : 'bg-rose-50 text-rose-700 border-rose-200'
-                              }`}
+                                }`}
                             >
-                              <span className={`w-1.5 h-1.5 rounded-full ${
-                                isApproved ? 'bg-emerald-500' : isPending ? 'bg-amber-500' : 'bg-rose-500'
-                              }`} />
+                              <span className={`w-1.5 h-1.5 rounded-full ${isApproved ? 'bg-emerald-500' : isPending ? 'bg-amber-500' : 'bg-rose-500'
+                                }`} />
                               {reg.status}
                             </span>
                           </td>
@@ -2270,187 +2226,185 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
               </div>
             </div>
           ) : (
-        /* Modern Compact Cards Grid */
-        <>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {paginatedMembers.map((reg) => {
-            const isApproved = reg.status === 'approved';
-            const isPending = reg.status === 'pending' || reg.status === 'verified';
-            const isAdminAdded = reg.memberType === 'district_admin';
-            const isOld = reg.memberType === 'old' || isAdminAdded;
-            const isSelected = selectedMemberIds.includes(reg.id);
+            /* Modern Compact Cards Grid */
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {paginatedMembers.map((reg) => {
+                  const isApproved = reg.status === 'approved';
+                  const isPending = reg.status === 'pending' || reg.status === 'verified';
+                  const isAdminAdded = reg.memberType === 'district_admin';
+                  const isOld = reg.memberType === 'old' || isAdminAdded;
+                  const isSelected = selectedMemberIds.includes(reg.id);
 
-            return (
-              <motion.div
-                layout
-                key={reg.id}
-                className={`bg-white border rounded-2xl p-5 transition-all flex flex-col justify-between space-y-4 group ${
-                  isSelected ? 'border-rose-400 bg-rose-50/20 shadow-md' : 'border-slate-200/90 hover:border-primary-400 hover:shadow-md'
-                }`}
-              >
-                <div className="space-y-3">
-                  {/* Card Header */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => toggleSelectMember(reg.id)}
-                        className="w-4 h-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500 cursor-pointer accent-primary-600"
-                        title="Select for bulk action"
-                      />
-                      <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[9px] font-black uppercase tracking-wider flex items-center gap-1">
-                        <MapPin size={9} /> {reg.district || 'Unassigned'}
-                      </span>
-                      {isAdminAdded ? (
-                        <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-black uppercase tracking-wider">
-                          Admin Added
-                        </span>
-                      ) : isOld && (
-                        <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 text-[9px] font-black uppercase tracking-wider">
-                          Old Member
-                        </span>
-                      )}
-                    </div>
-
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${
-                        isApproved
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : isPending
-                          ? 'bg-amber-50 text-amber-700 border-amber-200'
-                          : 'bg-rose-50 text-rose-700 border-rose-200'
-                      }`}
+                  return (
+                    <motion.div
+                      layout
+                      key={reg.id}
+                      className={`bg-white border rounded-2xl p-5 transition-all flex flex-col justify-between space-y-4 group ${isSelected ? 'border-rose-400 bg-rose-50/20 shadow-md' : 'border-slate-200/90 hover:border-primary-400 hover:shadow-md'
+                        }`}
                     >
-                      {reg.status}
-                    </span>
-                  </div>
+                      <div className="space-y-3">
+                        {/* Card Header */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelectMember(reg.id)}
+                              className="w-4 h-4 rounded border-slate-300 text-primary-600 focus:ring-primary-500 cursor-pointer accent-primary-600"
+                              title="Select for bulk action"
+                            />
+                            <span className="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[9px] font-black uppercase tracking-wider flex items-center gap-1">
+                              <MapPin size={9} /> {reg.district || 'Unassigned'}
+                            </span>
+                            {isAdminAdded ? (
+                              <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-black uppercase tracking-wider">
+                                Admin Added
+                              </span>
+                            ) : isOld && (
+                              <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 text-[9px] font-black uppercase tracking-wider">
+                                Old Member
+                              </span>
+                            )}
+                          </div>
 
-                  {/* Profile & Name */}
-                  <div className="flex items-center gap-3">
-                    <div className="w-11 h-11 bg-slate-100 rounded-xl overflow-hidden border border-slate-200 flex items-center justify-center shrink-0">
-                      {reg.profilePhoto ? (
-                        <img src={reg.profilePhoto} alt={reg.fullName} className="w-full h-full object-cover" />
-                      ) : (
-                        <span className="text-base font-black text-primary-600">
-                          {reg.fullName?.charAt(0) || 'M'}
-                        </span>
-                      )}
-                    </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider border ${isApproved
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : isPending
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                              }`}
+                          >
+                            {reg.status}
+                          </span>
+                        </div>
 
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-mono font-black text-primary-600">
-                        {reg.membershipId || reg.registrationNo || 'NO-ID'}
-                      </p>
-                      <h4
-                        onClick={() => setViewingReg(reg)}
-                        className="text-sm font-black text-slate-900 truncate hover:text-primary-600 cursor-pointer"
-                      >
-                        {reg.fullName}
-                      </h4>
-                      <p className="text-[11px] font-semibold text-slate-400 truncate">
-                        {reg.qualification || 'Practitioner'}
-                      </p>
-                    </div>
-                  </div>
+                        {/* Profile & Name */}
+                        <div className="flex items-center gap-3">
+                          <div className="w-11 h-11 bg-slate-100 rounded-xl overflow-hidden border border-slate-200 flex items-center justify-center shrink-0">
+                            {reg.profilePhoto ? (
+                              <img src={reg.profilePhoto} alt={reg.fullName} className="w-full h-full object-cover" />
+                            ) : (
+                              <span className="text-base font-black text-primary-600">
+                                {reg.fullName?.charAt(0) || 'M'}
+                              </span>
+                            )}
+                          </div>
 
-                  {/* Lab & Info */}
-                  <div className="p-3 bg-slate-50 rounded-xl space-y-1.5 text-xs">
-                    <div className="flex items-center gap-1.5 text-slate-700 truncate">
-                      <Building size={12} className="text-slate-400 shrink-0" />
-                      <span className="font-bold truncate">{reg.organization || 'Diagnostic Lab'}</span>
-                    </div>
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-mono font-black text-primary-600">
+                              {reg.membershipId || reg.registrationNo || 'NO-ID'}
+                            </p>
+                            <h4
+                              onClick={() => setViewingReg(reg)}
+                              className="text-sm font-black text-slate-900 truncate hover:text-primary-600 cursor-pointer"
+                            >
+                              {reg.fullName}
+                            </h4>
+                            <p className="text-[11px] font-semibold text-slate-400 truncate">
+                              {reg.qualification || 'Practitioner'}
+                            </p>
+                          </div>
+                        </div>
 
-                    <div className="flex items-center gap-1.5 text-slate-600">
-                      <Phone size={12} className="text-slate-400 shrink-0" />
-                      <span className="font-semibold">{reg.phone || '—'}</span>
-                    </div>
+                        {/* Lab & Info */}
+                        <div className="p-3 bg-slate-50 rounded-xl space-y-1.5 text-xs">
+                          <div className="flex items-center gap-1.5 text-slate-700 truncate">
+                            <Building size={12} className="text-slate-400 shrink-0" />
+                            <span className="font-bold truncate">{reg.organization || 'Diagnostic Lab'}</span>
+                          </div>
 
-                    {reg.email && (
-                      <div className="flex items-center gap-1.5 text-slate-600 truncate">
-                        <Mail size={12} className="text-slate-400 shrink-0" />
-                        <span className="font-semibold truncate">{reg.email}</span>
+                          <div className="flex items-center gap-1.5 text-slate-600">
+                            <Phone size={12} className="text-slate-400 shrink-0" />
+                            <span className="font-semibold">{reg.phone || '—'}</span>
+                          </div>
+
+                          {reg.email && (
+                            <div className="flex items-center gap-1.5 text-slate-600 truncate">
+                              <Mail size={12} className="text-slate-400 shrink-0" />
+                              <span className="font-semibold truncate">{reg.email}</span>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                    )}
-                  </div>
-                </div>
 
-                {/* Card Footer Actions */}
-                <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5">
+                      {/* Card Footer Actions */}
+                      <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setViewingReg(reg)}
+                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all"
+                          >
+                            <FileText size={13} />
+                            <span>View Dossier</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setMemberToDelete(reg)}
+                            className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-all"
+                            title="Delete Member (सभासद हटवा)"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+
+                        {isPending && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleAction(reg.id, 'approved')}
+                              className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black uppercase transition-all"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAction(reg.id, 'rejected')}
+                              className="px-2 py-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg text-xs font-black uppercase transition-all"
+                            >
+                              Reject
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </motion.div>
+                  );
+                })}
+              </div>
+              {totalPages > 1 && (
+                <div className="mt-5 px-5 py-3 bg-white border border-slate-200/80 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-slate-500">
+                  <span>
+                    Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredMembers.length)} of {filteredMembers.length} Members
+                  </span>
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setViewingReg(reg)}
-                      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all"
+                      disabled={safePage <= 1}
+                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                      className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40 transition-all"
                     >
-                      <FileText size={13} />
-                      <span>View Dossier</span>
+                      Prev
                     </button>
+                    <span className="text-slate-800 font-black">
+                      Page {safePage} / {totalPages}
+                    </span>
                     <button
                       type="button"
-                      onClick={() => setMemberToDelete(reg)}
-                      className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg transition-all"
-                      title="Delete Member (सभासद हटवा)"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                      className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40 transition-all"
                     >
-                      <Trash2 size={13} />
+                      Next
                     </button>
                   </div>
-
-                  {isPending && (
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleAction(reg.id, 'approved')}
-                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black uppercase transition-all"
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleAction(reg.id, 'rejected')}
-                        className="px-2 py-1.5 bg-rose-50 text-rose-600 hover:bg-rose-100 rounded-lg text-xs font-black uppercase transition-all"
-                      >
-                        Reject
-                      </button>
-                    </div>
-                  )}
                 </div>
-              </motion.div>
-            );
-          })}
-        </div>
-        {totalPages > 1 && (
-          <div className="mt-5 px-5 py-3 bg-white border border-slate-200/80 rounded-2xl flex flex-wrap items-center justify-between gap-3 text-xs font-bold text-slate-500">
-            <span>
-              Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredMembers.length)} of {filteredMembers.length} Members
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={safePage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40 transition-all"
-              >
-                Prev
-              </button>
-              <span className="text-slate-800 font-black">
-                Page {safePage} / {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={safePage >= totalPages}
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-40 transition-all"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
+              )}
+            </>
+          )}
         </>
       )}
-    </>
-  )}
 
       {/* ------------------------------------------------------------- */}
       {/* MODAL: BULK EXCEL IMPORT (एक्सेल मधून सभासद आयात)             */}
@@ -2520,11 +2474,10 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                         <button
                           type="button"
                           onClick={() => handleDistrictChangeForImport('auto')}
-                          className={`text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full border transition-all ${
-                            importDistrict === 'auto'
-                              ? 'bg-primary-600 text-white border-primary-600 shadow-sm'
-                              : 'bg-white text-primary-700 border-primary-300 hover:bg-primary-50'
-                          }`}
+                          className={`text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full border transition-all ${importDistrict === 'auto'
+                            ? 'bg-primary-600 text-white border-primary-600 shadow-sm'
+                            : 'bg-white text-primary-700 border-primary-300 hover:bg-primary-50'
+                            }`}
                         >
                           Mix District (Auto)
                         </button>
@@ -2546,9 +2499,8 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                       disabled={Boolean(normalizedLockedDistrict)}
                       value={normalizedLockedDistrict || importDistrict}
                       onChange={(e) => handleDistrictChangeForImport(e.target.value)}
-                      className={`w-full border border-blue-300 rounded-xl px-4 py-3 text-xs font-black text-slate-900 focus:border-primary-600 outline-none shadow-sm ${
-                        normalizedLockedDistrict ? 'bg-slate-100 cursor-not-allowed' : 'bg-white cursor-pointer'
-                      }`}
+                      className={`w-full border border-blue-300 rounded-xl px-4 py-3 text-xs font-black text-slate-900 focus:border-primary-600 outline-none shadow-sm ${normalizedLockedDistrict ? 'bg-slate-100 cursor-not-allowed' : 'bg-white cursor-pointer'
+                        }`}
                     >
                       {!normalizedLockedDistrict && (
                         <option value="auto">Mix District (सर्व जिल्हे मिक्स — प्रत्येक सभासद त्याच्या जिल्ह्यात जाईल)</option>
@@ -2985,9 +2937,8 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                         disabled={Boolean(normalizedLockedDistrict)}
                         value={normalizedLockedDistrict || formData.district}
                         onChange={(e) => setFormData({ ...formData, district: e.target.value })}
-                        className={`w-full border border-slate-300 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-900 focus:border-primary-600 outline-none ${
-                          normalizedLockedDistrict ? 'bg-slate-100 cursor-not-allowed' : 'bg-white cursor-pointer'
-                        }`}
+                        className={`w-full border border-slate-300 rounded-xl px-3 py-2.5 text-xs font-bold text-slate-900 focus:border-primary-600 outline-none ${normalizedLockedDistrict ? 'bg-slate-100 cursor-not-allowed' : 'bg-white cursor-pointer'
+                          }`}
                       >
                         {normalizedLockedDistrict && !MAHARASHTRA_DISTRICTS.includes(normalizedLockedDistrict) && (
                           <option value={normalizedLockedDistrict}>{normalizedLockedDistrict}</option>
@@ -3151,9 +3102,8 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                       disabled={Boolean(normalizedLockedDistrict)}
                       value={normalizedLockedDistrict || bulkAddDistrict}
                       onChange={(e) => setBulkAddDistrict(e.target.value)}
-                      className={`w-full border border-blue-300 rounded-xl px-3.5 py-2.5 text-xs font-black text-slate-900 outline-none ${
-                        normalizedLockedDistrict ? 'bg-slate-100 cursor-not-allowed' : 'bg-white cursor-pointer'
-                      }`}
+                      className={`w-full border border-blue-300 rounded-xl px-3.5 py-2.5 text-xs font-black text-slate-900 outline-none ${normalizedLockedDistrict ? 'bg-slate-100 cursor-not-allowed' : 'bg-white cursor-pointer'
+                        }`}
                     >
                       {normalizedLockedDistrict && !MAHARASHTRA_DISTRICTS.includes(normalizedLockedDistrict) && (
                         <option value={normalizedLockedDistrict}>{normalizedLockedDistrict}</option>
@@ -3170,24 +3120,43 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                   </div>
 
                   <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className="text-[11px] font-black uppercase tracking-wider text-slate-700">
-                        Quick Paste (ऐच्छिक — WhatsApp / Excel मधून पेस्ट करा)
+                        Quick Paste (कॉलम निवडा व पेस्ट करा)
                       </label>
-                      <button
-                        type="button"
-                        onClick={handleParseBulkPaste}
-                        disabled={!bulkPasteText.trim()}
-                        className="px-3 py-1 bg-slate-900 hover:bg-black disabled:opacity-40 text-white rounded-lg text-[10px] font-black uppercase tracking-wider"
-                      >
-                        Load Rows
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={bulkPasteColumn}
+                          onChange={(e) => setBulkPasteColumn(e.target.value)}
+                          className="bg-white border border-slate-300 rounded-lg px-2.5 py-1 text-[10px] font-black text-slate-800 outline-none cursor-pointer"
+                          title="Select target column to paste into"
+                        >
+                          <option value="all">All Columns (ID, Name, Mobile...)</option>
+                          <option value="membershipId">Only Member ID</option>
+                          <option value="fullName">Only Full Name</option>
+                          <option value="phone">Only Mobile</option>
+                          <option value="organization">Only Lab / Org</option>
+                          <option value="taluka">Only Taluka</option>
+                        </select>
+                        <button
+                          type="button"
+                          onClick={handleParseBulkPaste}
+                          disabled={!bulkPasteText.trim()}
+                          className="px-3 py-1 bg-slate-900 hover:bg-black disabled:opacity-40 text-white rounded-lg text-[10px] font-black uppercase tracking-wider"
+                        >
+                          Load Rows
+                        </button>
+                      </div>
                     </div>
                     <textarea
                       rows={2}
                       value={bulkPasteText}
                       onChange={(e) => setBulkPasteText(e.target.value)}
-                      placeholder="प्रत्येक ओळीत: Member ID, Full Name, Mobile (ऐच्छिक)&#10;उदा. KOP/25001, Kiran Shivaji Patil, 9876543210"
+                      placeholder={
+                        bulkPasteColumn === 'all'
+                          ? 'प्रत्येक ओळीत: Member ID, Full Name, Mobile (ऐच्छिक)\nउदा. KOP/25001, Kiran Shivaji Patil, 9876543210'
+                          : `निवडलेल्या कॉलममधील नावे/डेटा एकाखाली एक पेस्ट करा (प्रत्येक ओळीत एक)...`
+                      }
                       className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-[11px] font-medium text-slate-800 outline-none focus:border-primary-600"
                     />
                   </div>
@@ -3217,7 +3186,6 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                             <td className="py-2 px-2">
                               <input
                                 type="text"
-                                data-bulk-cell={`${idx}-membershipId`}
                                 placeholder="e.g. KOP/25001"
                                 value={row.membershipId}
                                 onChange={(e) => {
@@ -3225,15 +3193,12 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                   next[idx] = { ...next[idx], membershipId: e.target.value };
                                   setBulkAddRows(next);
                                 }}
-                                onPaste={(e) => handleBulkCellPaste(e, idx, 'membershipId')}
-                                onKeyDown={(e) => handleBulkCellKeyDown(e, idx, 'membershipId')}
                                 className="w-full min-w-[130px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900 focus:border-primary-600 outline-none"
                               />
                             </td>
                             <td className="py-2 px-2">
                               <input
                                 type="text"
-                                data-bulk-cell={`${idx}-fullName`}
                                 placeholder="Full Name"
                                 value={row.fullName}
                                 onChange={(e) => {
@@ -3241,15 +3206,12 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                   next[idx] = { ...next[idx], fullName: e.target.value };
                                   setBulkAddRows(next);
                                 }}
-                                onPaste={(e) => handleBulkCellPaste(e, idx, 'fullName')}
-                                onKeyDown={(e) => handleBulkCellKeyDown(e, idx, 'fullName')}
                                 className="w-full min-w-[170px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-primary-600 outline-none"
                               />
                             </td>
                             <td className="py-2 px-2">
                               <input
                                 type="tel"
-                                data-bulk-cell={`${idx}-phone`}
                                 placeholder="Optional"
                                 value={row.phone}
                                 onChange={(e) => {
@@ -3257,15 +3219,12 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                   next[idx] = { ...next[idx], phone: e.target.value };
                                   setBulkAddRows(next);
                                 }}
-                                onPaste={(e) => handleBulkCellPaste(e, idx, 'phone')}
-                                onKeyDown={(e) => handleBulkCellKeyDown(e, idx, 'phone')}
                                 className="w-full min-w-[115px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-primary-600 outline-none"
                               />
                             </td>
                             <td className="py-2 px-2">
                               <input
                                 type="text"
-                                data-bulk-cell={`${idx}-organization`}
                                 placeholder="Lab Name"
                                 value={row.organization}
                                 onChange={(e) => {
@@ -3273,15 +3232,12 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                   next[idx] = { ...next[idx], organization: e.target.value };
                                   setBulkAddRows(next);
                                 }}
-                                onPaste={(e) => handleBulkCellPaste(e, idx, 'organization')}
-                                onKeyDown={(e) => handleBulkCellKeyDown(e, idx, 'organization')}
                                 className="w-full min-w-[130px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-primary-600 outline-none"
                               />
                             </td>
                             <td className="py-2 px-2">
                               <input
                                 type="text"
-                                data-bulk-cell={`${idx}-taluka`}
                                 placeholder="Taluka"
                                 value={row.taluka}
                                 onChange={(e) => {
@@ -3289,8 +3245,6 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                   next[idx] = { ...next[idx], taluka: e.target.value };
                                   setBulkAddRows(next);
                                 }}
-                                onPaste={(e) => handleBulkCellPaste(e, idx, 'taluka')}
-                                onKeyDown={(e) => handleBulkCellKeyDown(e, idx, 'taluka')}
                                 className="w-full min-w-[100px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-primary-600 outline-none"
                               />
                             </td>
