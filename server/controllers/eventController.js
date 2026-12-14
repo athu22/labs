@@ -539,20 +539,13 @@ const verifyMemberId = async (req, res) => {
     }
     const resolvedMemberId = m.membership_id || m.registration_no || rawId;
 
+    let existingReg = null;
     if (eventId) {
-      const existingReg = await findActiveEventRegistrationByMemberId(eventId, [
+      existingReg = await findActiveEventRegistrationByMemberId(eventId, [
         m.membership_id,
         m.registration_no,
         rawId,
       ]);
-      if (existingReg) {
-        return res.status(409).json({
-          valid: false,
-          alreadyRegistered: true,
-          registrationCode: existingReg.registration_code,
-          error: `या Member ID (${resolvedMemberId}) वरून या इव्हेंटसाठी आधीच नोंदणी झालेली आहे (${existingReg.registration_code}). एका Member ID वरून फक्त एकदाच नोंदणी करता येते.`,
-        });
-      }
     }
 
     const fullName =
@@ -561,6 +554,8 @@ const verifyMemberId = async (req, res) => {
 
     res.json({
       valid: true,
+      alreadyRegistered: Boolean(existingReg),
+      existingRegistrationCode: existingReg?.registration_code || null,
       member: {
         memberRegistrationId: m.id,
         memberId: m.membership_id || m.registration_no || rawId,

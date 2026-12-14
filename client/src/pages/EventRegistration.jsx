@@ -169,6 +169,8 @@ const EventRegistration = () => {
           chapterName: m.chapterName || m.city || '',
           city: m.city || m.chapterName || '',
           dob: m.dob || '',
+          alreadyRegistered: Boolean(res.data?.alreadyRegistered),
+          existingRegistrationCode: res.data?.existingRegistrationCode || '',
         });
       } else {
         setMemberVerified(false);
@@ -1174,6 +1176,22 @@ const EventRegistration = () => {
               </div>
             )}
 
+            {/* Already Registered Warning at Payment Step */}
+            {category === 'member' && memberData?.alreadyRegistered && (
+              <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-xs font-bold flex items-start gap-2.5">
+                <AlertCircle size={18} className="shrink-0 text-rose-600 mt-0.5" />
+                <div>
+                  <p className="font-black uppercase tracking-wider text-[11px] text-rose-800">
+                    Already Registered (आधीच नोंदणी झालेली आहे)
+                  </p>
+                  <p className="mt-1">
+                    या Member ID ({memberData.memberId}) वरून या इव्हेंटसाठी आधीच नोंदणी झालेली आहे
+                    {memberData.existingRegistrationCode ? ` (${memberData.existingRegistrationCode})` : ''}. एका Member ID वरून फक्त एकदाच नोंदणी करता येते.
+                  </p>
+                </div>
+              </div>
+            )}
+
             <div className="flex gap-4 pt-4 border-t border-slate-100">
               <button
                 type="button"
@@ -1185,7 +1203,7 @@ const EventRegistration = () => {
               </button>
               <button
                 type="button"
-                disabled={submitting}
+                disabled={submitting || (category === 'member' && memberData?.alreadyRegistered)}
                 onClick={handleProceedToPayment}
                 className="w-2/3 py-4 bg-primary-600 hover:bg-primary-700 text-white font-black text-xs uppercase tracking-wider rounded-2xl transition-all shadow-xl shadow-primary-600/20 flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50"
               >
