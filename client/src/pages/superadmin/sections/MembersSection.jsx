@@ -282,6 +282,53 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
     setBulkAddError('');
   };
 
+  const BULK_FIELDS = ['membershipId', 'fullName', 'phone', 'organization', 'taluka'];
+
+  const handleBulkCellPaste = (e, startRowIdx, startField) => {
+    const raw = e.clipboardData?.getData('text') || '';
+    if (!raw.includes('\n') && !raw.includes('\t')) return;
+    e.preventDefault();
+
+    const lines = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+    while (lines.length > 0 && lines[lines.length - 1].trim() === '') {
+      lines.pop();
+    }
+    if (lines.length === 0) return;
+
+    const startColIdx = Math.max(0, BULK_FIELDS.indexOf(startField));
+    setBulkAddRows((prev) => {
+      const next = prev.map((r) => ({ ...r }));
+      while (next.length < startRowIdx + lines.length) {
+        next.push(createEmptyBulkRow());
+      }
+      lines.forEach((line, offset) => {
+        const cells = line.split('\t');
+        const targetRow = next[startRowIdx + offset];
+        cells.forEach((cellVal, cOffset) => {
+          const field = BULK_FIELDS[startColIdx + cOffset];
+          if (field) {
+            targetRow[field] = cellVal.trim();
+          }
+        });
+      });
+      return next;
+    });
+    setBulkAddError('');
+  };
+
+  const handleBulkCellKeyDown = (e, rowIdx, fieldName) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const nextRowIdx = rowIdx + 1;
+    if (nextRowIdx >= bulkAddRows.length) {
+      setBulkAddRows((prev) => [...prev, createEmptyBulkRow()]);
+    }
+    setTimeout(() => {
+      const el = document.querySelector(`[data-bulk-cell="${nextRowIdx}-${fieldName}"]`);
+      if (el) el.focus();
+    }, 0);
+  };
+
   const handleBulkAddSave = async (e) => {
     e.preventDefault();
     setBulkAddError('');
@@ -3170,6 +3217,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                             <td className="py-2 px-2">
                               <input
                                 type="text"
+                                data-bulk-cell={`${idx}-membershipId`}
                                 placeholder="e.g. KOP/25001"
                                 value={row.membershipId}
                                 onChange={(e) => {
@@ -3177,12 +3225,15 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                   next[idx] = { ...next[idx], membershipId: e.target.value };
                                   setBulkAddRows(next);
                                 }}
+                                onPaste={(e) => handleBulkCellPaste(e, idx, 'membershipId')}
+                                onKeyDown={(e) => handleBulkCellKeyDown(e, idx, 'membershipId')}
                                 className="w-full min-w-[130px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900 focus:border-primary-600 outline-none"
                               />
                             </td>
                             <td className="py-2 px-2">
                               <input
                                 type="text"
+                                data-bulk-cell={`${idx}-fullName`}
                                 placeholder="Full Name"
                                 value={row.fullName}
                                 onChange={(e) => {
@@ -3190,12 +3241,15 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                   next[idx] = { ...next[idx], fullName: e.target.value };
                                   setBulkAddRows(next);
                                 }}
+                                onPaste={(e) => handleBulkCellPaste(e, idx, 'fullName')}
+                                onKeyDown={(e) => handleBulkCellKeyDown(e, idx, 'fullName')}
                                 className="w-full min-w-[170px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-primary-600 outline-none"
                               />
                             </td>
                             <td className="py-2 px-2">
                               <input
                                 type="tel"
+                                data-bulk-cell={`${idx}-phone`}
                                 placeholder="Optional"
                                 value={row.phone}
                                 onChange={(e) => {
@@ -3203,12 +3257,15 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                   next[idx] = { ...next[idx], phone: e.target.value };
                                   setBulkAddRows(next);
                                 }}
+                                onPaste={(e) => handleBulkCellPaste(e, idx, 'phone')}
+                                onKeyDown={(e) => handleBulkCellKeyDown(e, idx, 'phone')}
                                 className="w-full min-w-[115px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-primary-600 outline-none"
                               />
                             </td>
                             <td className="py-2 px-2">
                               <input
                                 type="text"
+                                data-bulk-cell={`${idx}-organization`}
                                 placeholder="Lab Name"
                                 value={row.organization}
                                 onChange={(e) => {
@@ -3216,12 +3273,15 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                   next[idx] = { ...next[idx], organization: e.target.value };
                                   setBulkAddRows(next);
                                 }}
+                                onPaste={(e) => handleBulkCellPaste(e, idx, 'organization')}
+                                onKeyDown={(e) => handleBulkCellKeyDown(e, idx, 'organization')}
                                 className="w-full min-w-[130px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-primary-600 outline-none"
                               />
                             </td>
                             <td className="py-2 px-2">
                               <input
                                 type="text"
+                                data-bulk-cell={`${idx}-taluka`}
                                 placeholder="Taluka"
                                 value={row.taluka}
                                 onChange={(e) => {
@@ -3229,6 +3289,8 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                                   next[idx] = { ...next[idx], taluka: e.target.value };
                                   setBulkAddRows(next);
                                 }}
+                                onPaste={(e) => handleBulkCellPaste(e, idx, 'taluka')}
+                                onKeyDown={(e) => handleBulkCellKeyDown(e, idx, 'taluka')}
                                 className="w-full min-w-[100px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-primary-600 outline-none"
                               />
                             </td>
