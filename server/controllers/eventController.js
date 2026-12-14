@@ -485,6 +485,41 @@ const findActiveEventRegistrationByMemberId = async (eventId, candidateIds = [])
   );
 };
 
+// Helper: find an approved member by registration_no or membership_id (resilient to whitespace/case/optional columns)
+const findApprovedMemberById = async (rawId) => {
+  const clean = (rawId || '').trim();
+  if (!clean) return null;
+
+  const escaped = clean.replace(/"/g, '\\"');
+  const { data: exactMatches, error: exactErr } = await supabaseAdmin
+    .from('registrations')
+    .select('*')
+    .ilike('status', 'approved')
+    .or(`registration_no.ilike."${escaped}",membership_id.ilike."${escaped}"`)
+    .limit(1);
+
+  if (exactErr) throw exactErr;
+  if (exactMatches && exactMatches.length > 0) return exactMatches[0];
+
+  // Fallback: match ignoring leading/trailing/extra spaces
+  const compact = clean.replace(/\s+/g, '').toLowerCase();
+  const { data: fuzzyMatches, error: fuzzyErr } = await supabaseAdmin
+    .from('registrations')
+    .select('*')
+    .ilike('status', 'approved')
+    .or(`registration_no.ilike.%${escaped}%,membership_id.ilike.%${escaped}%`)
+    .limit(20);
+
+  if (fuzzyErr) throw fuzzyErr;
+  return (
+    (fuzzyMatches || []).find((m) => {
+      const regNo = (m.registration_no || '').replace(/\s+/g, '').toLowerCase();
+      const memNo = (m.membership_id || '').replace(/\s+/g, '').toLowerCase();
+      return regNo === compact || memNo === compact;
+    }) || null
+  );
+};
+
 // --- Public: Verify Member ID against existing approved members ---
 const verifyMemberId = async (req, res) => {
   try {
@@ -494,24 +529,14 @@ const verifyMemberId = async (req, res) => {
       return res.status(400).json({ error: 'Please enter a valid Member ID.' });
     }
 
-    // Match against registration_no OR membership_id (case-insensitive) for approved members
-    const { data: matches, error } = await supabaseAdmin
-      .from('registrations')
-      .select('id, full_name, first_name, father_name, surname, email, phone, organization, district, city, registration_no, membership_id, status, dob')
-      .eq('status', 'approved')
-      .or(`registration_no.ilike.${rawId},membership_id.ilike.${rawId}`)
-      .limit(1);
+    const m = await findApprovedMemberById(rawId);
 
-    if (error) throw error;
-
-    if (!matches || matches.length === 0) {
+    if (!m) {
       return res.status(404).json({
         valid: false,
         error: 'Member ID not found or membership is not yet approved. Please check your Member ID or register as a Non-Member.',
       });
     }
-
-    const m = matches[0];
     const resolvedMemberId = m.membership_id || m.registration_no || rawId;
 
     if (eventId) {
@@ -594,19 +619,10 @@ const registerForEvent = async (req, res) => {
       if (!cleanMemberId) {
         return res.status(400).json({ error: 'Verified Member ID is required for Member registration.' });
       }
-      const { data: matches, error: memErr } = await supabaseAdmin
-        .from('registrations')
-        .select('id, full_name, first_name, father_name, surname, email, phone, organization, district, city, registration_no, membership_id, status, dob')
-        .eq('status', 'approved')
-        .or(`registration_no.ilike.${cleanMemberId},membership_id.ilike.${cleanMemberId}`)
-        .limit(1);
-
-      if (memErr) throw memErr;
-      if (!matches || matches.length === 0) {
+      const m = await findApprovedMemberById(cleanMemberId);
+      if (!m) {
         return res.status(400).json({ error: 'Invalid or unapproved Member ID.' });
       }
-
-      const m = matches[0];
       memberRegistrationId = m.id;
       verifiedMemberId = m.membership_id || m.registration_no;
       finalFullName = finalFullName || m.full_name || [m.first_name, m.father_name, m.surname].filter(Boolean).join(' ').trim();
