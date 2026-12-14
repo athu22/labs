@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import eventApi from '../../../services/eventApi';
 import { supabase } from '../../../services/supabase';
 import { useAuth } from '../../../context/AuthContext';
@@ -21,6 +23,7 @@ import {
   ShieldCheck,
   ShieldAlert,
   MessageCircle,
+  Download,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -46,6 +49,54 @@ const CashVerificationSection = ({ refreshParent }) => {
   const [collapsedDistricts, setCollapsedDistricts] = useState({});
   const [resendingId, setResendingId] = useState(null);
   const [resendStatus, setResendStatus] = useState({});
+
+  const handleExportPaidPDF = (list, isCashTab, totalSum) => {
+    if (!list || list.length === 0) return;
+    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
+    const titleLabel = isCashTab ? 'CASH APPROVED' : 'ONLINE PAID';
+    const districtLabel = (adminDistrict || 'ALL DISTRICTS').toUpperCase();
+    const todayStr = new Date().toLocaleDateString('en-GB');
+
+    doc.setFontSize(14);
+    doc.setFont(undefined, 'bold');
+    doc.text(`ACLAP MAHARASHTRA - ${districtLabel} (${titleLabel} REPORT)`, 40, 40);
+
+    doc.setFontSize(9);
+    doc.setFont(undefined, 'normal');
+    doc.setTextColor(100);
+    doc.text(
+      `Generated on: ${todayStr}   |   Total Records: ${list.length}   |   Total Amount: Rs. ${totalSum.toLocaleString('en-IN')}`,
+      40,
+      58
+    );
+
+    const headers = [['Sr.', 'Reg Code', 'Attendee Name', 'Mobile', 'District', 'Event', 'Amount (Rs.)', 'Mode', 'Status']];
+    const body = list.map((r, idx) => [
+      idx + 1,
+      r.registration_code || '',
+      r.full_name || '',
+      r.phone || '',
+      r.district || adminDistrict || '',
+      r.events?.title || 'Event',
+      `Rs. ${Number(r.total_amount || 0).toLocaleString('en-IN')}`,
+      isCashTab ? 'Cash Approved' : 'Online (Razorpay)',
+      'Confirmed',
+    ]);
+
+    autoTable(doc, {
+      head: headers,
+      body,
+      startY: 72,
+      theme: 'grid',
+      styles: { fontSize: 8, cellPadding: 5 },
+      headStyles: { fillColor: isCashTab ? [5, 150, 105] : [79, 70, 229], textColor: 255, fontStyle: 'bold' },
+      alternateRowStyles: { fillColor: [248, 250, 252] },
+    });
+
+    const safeDistrict = (adminDistrict || 'District').replace(/\s+/g, '_');
+    const safeMode = isCashTab ? 'Cash_Approved' : 'Online_Paid';
+    doc.save(`ACLAP_${safeDistrict}_${safeMode}_${new Date().toISOString().slice(0, 10)}.pdf`);
+  };
 
   const handleResendWhatsApp = async (reg) => {
     if (!reg?.id || resendingId) return;
@@ -607,12 +658,23 @@ const CashVerificationSection = ({ refreshParent }) => {
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl py-2.5 pl-10 pr-4 text-xs font-bold text-slate-800 focus:bg-white focus:border-primary-600 outline-none transition-all"
                   />
                 </div>
-                <div className={`px-3.5 py-2 rounded-xl border text-xs font-black ${
-                  isCashTab
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                    : 'bg-indigo-50 border-indigo-200 text-indigo-800'
-                }`}>
-                  {list.length} {isCashTab ? 'Cash Approved' : 'Online Paid'} • ₹{totalSum.toLocaleString('en-IN')}
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className={`px-3.5 py-2 rounded-xl border text-xs font-black ${
+                    isCashTab
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                      : 'bg-indigo-50 border-indigo-200 text-indigo-800'
+                  }`}>
+                    {list.length} {isCashTab ? 'Cash Approved' : 'Online Paid'} • ₹{totalSum.toLocaleString('en-IN')}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={list.length === 0}
+                    onClick={() => handleExportPaidPDF(list, isCashTab, totalSum)}
+                    className="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-40 text-white text-xs font-black uppercase tracking-wider inline-flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
+                  >
+                    <Download size={14} />
+                    <span>Download PDF</span>
+                  </button>
                 </div>
               </div>
 
