@@ -359,12 +359,8 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
     const phone = formData.phone.trim();
     const finalDistrict = normalizedLockedDistrict || (formData.district === 'Other' ? formData.customDistrict : formData.district).trim();
 
-    if (!memId || !fName || (!editingMemberId && !phone) || !finalDistrict) {
-      setFormError(
-        editingMemberId
-          ? 'Please fill in Member ID, First Name, and District.'
-          : 'Please fill in Member ID, First Name, Mobile Number, and District.'
-      );
+    if (!memId || !fName || !finalDistrict) {
+      setFormError('Please fill in Member ID, First Name, and District.');
       return;
     }
 
@@ -2624,11 +2620,10 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                     <div>
                       <label className="text-[10px] font-black uppercase tracking-wider text-slate-500 block mb-1">
-                        {editingMemberId ? 'Mobile Number (Optional)' : 'Mobile Number * (10 Digits for WhatsApp)'}
+                        Mobile Number (Optional • 10 Digits for WhatsApp)
                       </label>
                       <input
                         type="tel"
-                        required={!editingMemberId}
                         placeholder="e.g. 9876543210"
                         value={formData.phone}
                         onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
