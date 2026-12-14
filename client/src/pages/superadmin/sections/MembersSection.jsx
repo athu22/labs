@@ -240,6 +240,124 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
   const [editedMemberIds, setEditedMemberIds] = useState({});
   const [savingBulkIds, setSavingBulkIds] = useState(false);
 
+  // --- Bulk Add Members Modal States & Handlers ---
+  const createEmptyBulkRow = () => ({
+    membershipId: '',
+    fullName: '',
+    phone: '',
+    organization: '',
+    taluka: '',
+  });
+  const [isBulkAddModalOpen, setIsBulkAddModalOpen] = useState(false);
+  const [bulkAddDistrict, setBulkAddDistrict] = useState(normalizedLockedDistrict || 'Kolhapur');
+  const [bulkAddRows, setBulkAddRows] = useState(() => Array.from({ length: 5 }, createEmptyBulkRow));
+  const [bulkPasteText, setBulkPasteText] = useState('');
+  const [bulkAddSaving, setBulkAddSaving] = useState(false);
+  const [bulkAddError, setBulkAddError] = useState('');
+  const [bulkAddSuccess, setBulkAddSuccess] = useState('');
+
+  const handleParseBulkPaste = () => {
+    const lines = bulkPasteText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (lines.length === 0) return;
+
+    const parsed = lines.map((line) => {
+      const parts = line.includes('\t')
+        ? line.split('\t')
+        : line.includes('|')
+        ? line.split('|')
+        : line.split(',');
+      return {
+        membershipId: (parts[0] || '').trim(),
+        fullName: (parts[1] || '').trim(),
+        phone: (parts[2] || '').trim(),
+        organization: (parts[3] || '').trim(),
+        taluka: (parts[4] || '').trim(),
+      };
+    });
+    setBulkAddRows(parsed);
+    setBulkPasteText('');
+    setBulkAddError('');
+  };
+
+  const handleBulkAddSave = async (e) => {
+    e.preventDefault();
+    setBulkAddError('');
+    setBulkAddSuccess('');
+
+    const targetDistrict = (normalizedLockedDistrict || bulkAddDistrict || '').trim();
+    if (!targetDistrict) {
+      setBulkAddError('Please select a District.');
+      return;
+    }
+
+    const nonEmptyRows = bulkAddRows.filter(
+      (r) => r.membershipId.trim() || r.fullName.trim() || r.phone.trim() || r.organization.trim()
+    );
+
+    if (nonEmptyRows.length === 0) {
+      setBulkAddError('Please enter at least one member with Member ID and Full Name.');
+      return;
+    }
+
+    const invalidIdx = nonEmptyRows.findIndex((r) => !r.membershipId.trim() || !r.fullName.trim());
+    if (invalidIdx !== -1) {
+      setBulkAddError(`Row ${invalidIdx + 1}: Both Member ID and Full Name are required.`);
+      return;
+    }
+
+    setBulkAddSaving(true);
+    try {
+      const nowIso = new Date().toISOString();
+      const records = nonEmptyRows.map((r) => {
+        const memId = r.membershipId.trim();
+        const fullName = r.fullName.trim().replace(/\s+/g, ' ');
+        const nameParts = fullName.split(' ');
+        const firstName = nameParts[0] || fullName;
+        const surname = nameParts.length > 1 ? nameParts[nameParts.length - 1] : null;
+        return {
+          full_name: fullName,
+          first_name: firstName,
+          surname,
+          phone: r.phone.trim() || null,
+          district: targetDistrict,
+          city: targetDistrict,
+          taluka: r.taluka.trim() || null,
+          organization: r.organization.trim() || null,
+          registration_no: memId,
+          membership_id: memId,
+          member_type: normalizedLockedDistrict ? 'district_admin' : 'old',
+          status: 'approved',
+          approved_at: nowIso,
+          created_at: nowIso,
+        };
+      });
+
+      const chunkSize = 50;
+      for (let i = 0; i < records.length; i += chunkSize) {
+        const chunk = records.slice(i, i + chunkSize);
+        const { error } = await supabase.from('registrations').insert(chunk);
+        if (error) throw error;
+      }
+
+      setBulkAddSuccess(`${records.length} members added to ${targetDistrict} successfully!`);
+      if (refresh) refresh();
+      fetchMembersLocal();
+      setTimeout(() => {
+        setIsBulkAddModalOpen(false);
+        setBulkAddRows(Array.from({ length: 5 }, createEmptyBulkRow));
+        setBulkAddSuccess('');
+      }, 1200);
+    } catch (err) {
+      console.error('[handleBulkAddSave] Error:', err);
+      setBulkAddError(err.message || 'Failed to add members in bulk.');
+    } finally {
+      setBulkAddSaving(false);
+    }
+  };
+
   const handleSaveBulkIds = async () => {
     const entries = Object.entries(editedMemberIds).filter(
       ([, val]) => (val || '').trim().length > 0
@@ -1327,6 +1445,24 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
             >
               <Edit2 size={14} />
               <span>{isBulkEditIds ? 'Exit Edit IDs' : 'Edit All IDs (सर्व ID बदला)'}</span>
+            </button>
+
+            {/* Bulk Add Members Button (with District & Member IDs) */}
+            <button
+              type="button"
+              onClick={() => {
+                setBulkAddDistrict(normalizedLockedDistrict || (selectedDistrict !== 'all' ? selectedDistrict : 'Kolhapur'));
+                setBulkAddRows(Array.from({ length: 5 }, createEmptyBulkRow));
+                setBulkPasteText('');
+                setBulkAddError('');
+                setBulkAddSuccess('');
+                setIsBulkAddModalOpen(true);
+              }}
+              className="px-3.5 py-2.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl border border-indigo-200 transition-all flex items-center gap-2 text-xs font-black shadow-sm active:scale-95"
+              title="Add multiple members at once by selecting district and Member IDs"
+            >
+              <Users size={15} className="text-indigo-600" />
+              <span>Bulk Add (एकत्र जोडा)</span>
             </button>
 
             {/* Bulk Import Excel Button with District Selection */}
@@ -2876,6 +3012,269 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                     {savingMember ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
                     <span>{editingMemberId ? 'Save Changes' : 'Save & Approve Old Member'}</span>
                   </button>
+                </div>
+              </form>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ------------------------------------------------------------- */}
+      {/* MODAL: BULK ADD MEMBERS WITH DISTRICT & MEMBER IDS            */}
+      {/* ------------------------------------------------------------- */}
+      <AnimatePresence>
+        {isBulkAddModalOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0, y: 20 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 20 }}
+              className="bg-white rounded-3xl max-w-5xl w-full shadow-2xl border border-slate-200 overflow-hidden my-auto max-h-[92vh] flex flex-col"
+            >
+              {/* Modal Header */}
+              <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/60 shrink-0">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-lg shadow-indigo-600/20">
+                    <Users size={20} />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-black text-slate-900 tracking-tight">
+                      Bulk Add Members (एकत्र सभासद जोडा)
+                    </h2>
+                    <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                      Select District & Enter Multiple Members with Member IDs at Once
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsBulkAddModalOpen(false)}
+                  className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition-all"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <form onSubmit={handleBulkAddSave} className="p-6 space-y-5 overflow-y-auto flex-grow">
+                {bulkAddError && (
+                  <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-2xl text-rose-700 text-xs font-bold flex items-center gap-2">
+                    <AlertCircle size={16} className="shrink-0" />
+                    <span>{bulkAddError}</span>
+                  </div>
+                )}
+                {bulkAddSuccess && (
+                  <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-2xl text-emerald-700 text-xs font-bold flex items-center gap-2">
+                    <CheckCircle2 size={16} className="shrink-0" />
+                    <span>{bulkAddSuccess}</span>
+                  </div>
+                )}
+
+                {/* District Selector & Quick Paste */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="p-4 bg-blue-50/70 border border-blue-200 rounded-2xl space-y-2">
+                    <label className="text-[11px] font-black uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+                      <MapPin size={14} className="text-blue-600" />
+                      1. Select District (जिल्हा निवडा) *
+                    </label>
+                    <select
+                      required
+                      disabled={Boolean(normalizedLockedDistrict)}
+                      value={normalizedLockedDistrict || bulkAddDistrict}
+                      onChange={(e) => setBulkAddDistrict(e.target.value)}
+                      className={`w-full border border-blue-300 rounded-xl px-3.5 py-2.5 text-xs font-black text-slate-900 outline-none ${
+                        normalizedLockedDistrict ? 'bg-slate-100 cursor-not-allowed' : 'bg-white cursor-pointer'
+                      }`}
+                    >
+                      {normalizedLockedDistrict && !MAHARASHTRA_DISTRICTS.includes(normalizedLockedDistrict) && (
+                        <option value={normalizedLockedDistrict}>{normalizedLockedDistrict}</option>
+                      )}
+                      {MAHARASHTRA_DISTRICTS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="text-[10px] font-semibold text-slate-500">
+                      खाली जोडलेले सर्व सभासद या जिल्ह्याखाली आपोआप Approved होतील.
+                    </p>
+                  </div>
+
+                  <div className="p-4 bg-slate-50 border border-slate-200 rounded-2xl space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[11px] font-black uppercase tracking-wider text-slate-700">
+                        Quick Paste (ऐच्छिक — WhatsApp / Excel मधून पेस्ट करा)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={handleParseBulkPaste}
+                        disabled={!bulkPasteText.trim()}
+                        className="px-3 py-1 bg-slate-900 hover:bg-black disabled:opacity-40 text-white rounded-lg text-[10px] font-black uppercase tracking-wider"
+                      >
+                        Load Rows
+                      </button>
+                    </div>
+                    <textarea
+                      rows={2}
+                      value={bulkPasteText}
+                      onChange={(e) => setBulkPasteText(e.target.value)}
+                      placeholder="प्रत्येक ओळीत: Member ID, Full Name, Mobile (ऐच्छिक)&#10;उदा. KOP/25001, Kiran Shivaji Patil, 9876543210"
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3 py-2 text-[11px] font-medium text-slate-800 outline-none focus:border-primary-600"
+                    />
+                  </div>
+                </div>
+
+                {/* Multi-Row Input Table */}
+                <div className="border border-slate-200 rounded-2xl overflow-hidden">
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-black uppercase tracking-wider text-slate-500">
+                        <tr>
+                          <th className="py-3 px-3 w-10 text-center">#</th>
+                          <th className="py-3 px-2.5">Member ID *</th>
+                          <th className="py-3 px-2.5">Full Name *</th>
+                          <th className="py-3 px-2.5">Mobile (Optional)</th>
+                          <th className="py-3 px-2.5">Lab / Org (Optional)</th>
+                          <th className="py-3 px-2.5">Taluka (Optional)</th>
+                          <th className="py-3 px-2 w-10 text-center"></th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {bulkAddRows.map((row, idx) => (
+                          <tr key={idx} className="hover:bg-slate-50/50">
+                            <td className="py-2 px-3 text-center font-mono font-bold text-slate-400">
+                              {idx + 1}
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="text"
+                                placeholder="e.g. KOP/25001"
+                                value={row.membershipId}
+                                onChange={(e) => {
+                                  const next = [...bulkAddRows];
+                                  next[idx] = { ...next[idx], membershipId: e.target.value };
+                                  setBulkAddRows(next);
+                                }}
+                                className="w-full min-w-[130px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900 focus:border-primary-600 outline-none"
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="text"
+                                placeholder="Full Name"
+                                value={row.fullName}
+                                onChange={(e) => {
+                                  const next = [...bulkAddRows];
+                                  next[idx] = { ...next[idx], fullName: e.target.value };
+                                  setBulkAddRows(next);
+                                }}
+                                className="w-full min-w-[170px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-primary-600 outline-none"
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="tel"
+                                placeholder="Optional"
+                                value={row.phone}
+                                onChange={(e) => {
+                                  const next = [...bulkAddRows];
+                                  next[idx] = { ...next[idx], phone: e.target.value };
+                                  setBulkAddRows(next);
+                                }}
+                                className="w-full min-w-[115px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-primary-600 outline-none"
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="text"
+                                placeholder="Lab Name"
+                                value={row.organization}
+                                onChange={(e) => {
+                                  const next = [...bulkAddRows];
+                                  next[idx] = { ...next[idx], organization: e.target.value };
+                                  setBulkAddRows(next);
+                                }}
+                                className="w-full min-w-[130px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-primary-600 outline-none"
+                              />
+                            </td>
+                            <td className="py-2 px-2">
+                              <input
+                                type="text"
+                                placeholder="Taluka"
+                                value={row.taluka}
+                                onChange={(e) => {
+                                  const next = [...bulkAddRows];
+                                  next[idx] = { ...next[idx], taluka: e.target.value };
+                                  setBulkAddRows(next);
+                                }}
+                                className="w-full min-w-[100px] bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-primary-600 outline-none"
+                              />
+                            </td>
+                            <td className="py-2 px-2 text-center">
+                              {bulkAddRows.length > 1 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setBulkAddRows(bulkAddRows.filter((_, i) => i !== idx))}
+                                  className="p-1 text-slate-400 hover:text-rose-600 rounded"
+                                  title="Remove Row"
+                                >
+                                  <X size={14} />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                {/* Add Rows & Submit */}
+                <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBulkAddRows((prev) => [...prev, createEmptyBulkRow()])}
+                      className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-black"
+                    >
+                      + Add 1 Row
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setBulkAddRows((prev) => [...prev, ...Array.from({ length: 5 }, createEmptyBulkRow)])
+                      }
+                      className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-black"
+                    >
+                      + Add 5 Rows
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsBulkAddModalOpen(false)}
+                      className="px-5 py-2.5 text-xs font-black uppercase tracking-wider text-slate-500 hover:text-slate-800"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={bulkAddSaving}
+                      className="px-7 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-lg shadow-indigo-600/20 flex items-center gap-2 disabled:opacity-50 active:scale-95 transition-all"
+                    >
+                      {bulkAddSaving ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
+                      <span>
+                        {bulkAddSaving
+                          ? 'Saving...'
+                          : `Save All (${bulkAddRows.filter((r) => r.membershipId.trim() && r.fullName.trim()).length})`}
+                      </span>
+                    </button>
+                  </div>
                 </div>
               </form>
             </motion.div>
