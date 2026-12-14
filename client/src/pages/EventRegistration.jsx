@@ -176,9 +176,15 @@ const EventRegistration = () => {
         setMemberError(res.data?.error || 'Member ID verification failed.');
       }
     } catch (err) {
+      console.error('[handleVerifyMember] Error:', err);
       setMemberVerified(false);
       setMemberData(null);
-      setMemberError(err.response?.data?.error || 'Invalid Member ID. Not found in verified registry.');
+      setMemberError(
+        err.response?.data?.error ||
+          (err.message && !err.response
+            ? `Server connection error (${err.message}). Please try again.`
+            : 'Invalid Member ID. Not found in verified registry.')
+      );
     } finally {
       setVerifyingMember(false);
     }
