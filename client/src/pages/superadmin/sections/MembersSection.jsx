@@ -328,7 +328,6 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
           organization: r.organization.trim() || null,
           registration_no: memId,
           membership_id: memId,
-          member_type: normalizedLockedDistrict ? 'district_admin' : 'old',
           status: 'approved',
           approved_at: nowIso,
           created_at: nowIso,
@@ -337,9 +336,29 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
 
       const chunkSize = 50;
       for (let i = 0; i < records.length; i += chunkSize) {
-        const chunk = records.slice(i, i + chunkSize);
-        const { error } = await supabase.from('registrations').insert(chunk);
-        if (error) throw error;
+        let chunk = records.slice(i, i + chunkSize);
+        let lastErr = null;
+        for (let attempt = 0; attempt < 5; attempt++) {
+          const { error } = await supabase.from('registrations').insert(chunk);
+          if (!error) {
+            lastErr = null;
+            break;
+          }
+          lastErr = error;
+          const msg = error.message || '';
+          const match = msg.match(/'([^']+)' column/) || msg.match(/column "([^"]+)" of relation/);
+          const colToDrop = match?.[1];
+          if (colToDrop && chunk.some((row) => row[colToDrop] !== undefined)) {
+            chunk = chunk.map((row) => {
+              const copy = { ...row };
+              delete copy[colToDrop];
+              return copy;
+            });
+            continue;
+          }
+          break;
+        }
+        if (lastErr) throw lastErr;
       }
 
       setBulkAddSuccess(`${records.length} members added to ${targetDistrict} successfully!`);
@@ -1125,7 +1144,6 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
           pincode: m.pincode || null,
           registration_no: memId,
           membership_id: memId,
-          member_type: normalizedLockedDistrict ? 'district_admin' : 'old',
           status: 'approved',
           approved_at: new Date().toISOString(),
           created_at: new Date().toISOString(),
