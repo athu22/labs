@@ -324,8 +324,48 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
 
     setBulkAddSaving(true);
     try {
+      // Check existing names & Member IDs in database + within this batch
+      const existingNames = new Set(
+        localMembers
+          .map((m) => (m.fullName || '').trim().replace(/\s+/g, ' ').toLowerCase())
+          .filter(Boolean)
+      );
+      const existingIds = new Set(
+        localMembers
+          .flatMap((m) => [
+            (m.membershipId || '').trim().toLowerCase(),
+            (m.registrationNo || '').trim().toLowerCase(),
+          ])
+          .filter(Boolean)
+      );
+
+      const skippedNames = [];
+      const uniqueRows = [];
+      for (const r of nonEmptyRows) {
+        const cleanName = r.fullName.trim().replace(/\s+/g, ' ');
+        const cleanId = r.membershipId.trim();
+        const nameKey = cleanName.toLowerCase();
+        const idKey = cleanId.toLowerCase();
+
+        if (existingNames.has(nameKey) || existingIds.has(idKey)) {
+          skippedNames.push(cleanName);
+          continue;
+        }
+        existingNames.add(nameKey);
+        existingIds.add(idKey);
+        uniqueRows.push(r);
+      }
+
+      if (uniqueRows.length === 0) {
+        setBulkAddError(
+          `सर्व ${skippedNames.length} नावे / Member ID आधीच यादीत आहेत (Duplicate). नवीन सदस्य नाही.`
+        );
+        setBulkAddSaving(false);
+        return;
+      }
+
       const nowIso = new Date().toISOString();
-      const records = nonEmptyRows.map((r) => {
+      const records = uniqueRows.map((r) => {
         const memId = r.membershipId.trim();
         const fullName = r.fullName.trim().replace(/\s+/g, ' ');
         const nameParts = fullName.split(' ');
@@ -375,14 +415,18 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
         if (lastErr) throw lastErr;
       }
 
-      setBulkAddSuccess(`${records.length} members added to ${targetDistrict} successfully!`);
+      const skippedMsg =
+        skippedNames.length > 0
+          ? ` (${skippedNames.length} duplicate skipped: ${skippedNames.slice(0, 3).join(', ')}${skippedNames.length > 3 ? '...' : ''})`
+          : '';
+      setBulkAddSuccess(`${records.length} members added to ${targetDistrict} successfully!${skippedMsg}`);
       if (refresh) refresh();
       fetchMembersLocal();
       setTimeout(() => {
         setIsBulkAddModalOpen(false);
         setBulkAddRows(Array.from({ length: 5 }, createEmptyBulkRow));
         setBulkAddSuccess('');
-      }, 1200);
+      }, 1800);
     } catch (err) {
       console.error('[handleBulkAddSave] Error:', err);
       setBulkAddError(err.message || 'Failed to add members in bulk.');
@@ -554,6 +598,24 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
     if (!memId || !fName || !finalDistrict) {
       setFormError('Please fill in Member ID, First Name, and District.');
       return;
+    }
+
+    const candidateFullName = `${fName} ${formData.fatherName.trim()} ${sName}`.replace(/\s+/g, ' ').trim();
+    if (!editingMemberId) {
+      const nameKey = candidateFullName.toLowerCase();
+      const idKey = memId.toLowerCase();
+      const duplicate = localMembers.find((m) => {
+        const mName = (m.fullName || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        const mId1 = (m.membershipId || '').trim().toLowerCase();
+        const mId2 = (m.registrationNo || '').trim().toLowerCase();
+        return mName === nameKey || mId1 === idKey || mId2 === idKey;
+      });
+      if (duplicate) {
+        setFormError(
+          `Duplicate Entry: "${duplicate.fullName}" (ID: ${duplicate.membershipId || duplicate.registrationNo}) आधीच नोंदवलेला आहे!`
+        );
+        return;
+      }
     }
 
     setSavingMember(true);
@@ -968,7 +1030,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
           const ws = wb.Sheets[sName];
           if (!ws || !ws['!ref']) continue;
 
-          const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' });
+          const rows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '', raw: false });
           if (!rows || rows.length === 0) continue;
 
           // Dynamically detect header row index (scanning first 10 rows)
