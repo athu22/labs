@@ -672,6 +672,16 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
 
       if (lastErr) throw lastErr;
 
+      // Also sync updated phone number to any existing event registrations for this member
+      if (editingMemberId && phone) {
+        await supabase
+          .from('event_registrations')
+          .update({ phone, updated_at: new Date().toISOString() })
+          .or(`member_registration_id.eq.${editingMemberId},member_id.eq.${memId}`)
+          .then(() => {})
+          .catch(() => {});
+      }
+
       setFormSuccess(
         editingMemberId
           ? `Member ${fullName} (${memId}) updated successfully!`

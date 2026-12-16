@@ -24,6 +24,7 @@ import {
   ShieldAlert,
   MessageCircle,
   Download,
+  Edit2,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -49,6 +50,34 @@ const CashVerificationSection = ({ refreshParent }) => {
   const [collapsedDistricts, setCollapsedDistricts] = useState({});
   const [resendingId, setResendingId] = useState(null);
   const [resendStatus, setResendStatus] = useState({});
+  const [editingPhoneId, setEditingPhoneId] = useState(null);
+  const [editingPhoneValue, setEditingPhoneValue] = useState('');
+  const [savingPhone, setSavingPhone] = useState(false);
+
+  const handleSavePhone = async (reg) => {
+    if (!reg?.id || savingPhone) return;
+    const clean = editingPhoneValue.trim();
+    if (!clean || clean.replace(/\D/g, '').length < 10) {
+      alert('कृपया वैध 10 अंकी मोबाईल नंबर टाका.');
+      return;
+    }
+    setSavingPhone(true);
+    try {
+      await eventApi.patch(`/cash/${reg.id}/phone`, { phone: clean });
+      setPaidRegistrations((prev) =>
+        prev.map((item) => (item.id === reg.id ? { ...item, phone: clean } : item))
+      );
+      setRegistrations((prev) =>
+        prev.map((item) => (item.id === reg.id ? { ...item, phone: clean } : item))
+      );
+      setEditingPhoneId(null);
+      setEditingPhoneValue('');
+    } catch (err) {
+      alert(err.response?.data?.error || 'Failed to update mobile number.');
+    } finally {
+      setSavingPhone(false);
+    }
+  };
 
   const handleExportPaidPDF = (list, isCashTab, totalSum) => {
     if (!list || list.length === 0) return;
@@ -699,11 +728,51 @@ const CashVerificationSection = ({ refreshParent }) => {
                             <td className="px-5 py-4 font-mono font-bold text-primary-600">{r.registration_code}</td>
                             <td className="px-5 py-4">
                               <p className="font-bold text-slate-900">{r.full_name}</p>
-                              <div className="flex items-center gap-2 mt-0.5 text-[10px] text-slate-500">
+                              <div className="flex items-center gap-2 mt-0.5 text-[10px] text-slate-500 flex-wrap">
                                 <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-bold border border-blue-200">
                                   {r.district || adminDistrict}
                                 </span>
-                                <span>{r.phone || ''}</span>
+                                {editingPhoneId === r.id ? (
+                                  <div className="flex items-center gap-1">
+                                    <input
+                                      type="tel"
+                                      value={editingPhoneValue}
+                                      onChange={(e) => setEditingPhoneValue(e.target.value)}
+                                      className="w-28 bg-white border border-primary-400 rounded px-1.5 py-0.5 text-[11px] font-bold text-slate-900 outline-none"
+                                      placeholder="10-digit mobile"
+                                    />
+                                    <button
+                                      type="button"
+                                      disabled={savingPhone}
+                                      onClick={() => handleSavePhone(r)}
+                                      className="px-2 py-0.5 bg-emerald-600 text-white rounded text-[9px] font-black uppercase"
+                                    >
+                                      {savingPhone ? '...' : 'Save'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditingPhoneId(null)}
+                                      className="px-1.5 py-0.5 bg-slate-200 text-slate-700 rounded text-[9px] font-black uppercase"
+                                    >
+                                      ✕
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1">
+                                    <span>{r.phone || 'No Mobile'}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingPhoneId(r.id);
+                                        setEditingPhoneValue(r.phone || '');
+                                      }}
+                                      className="p-0.5 text-slate-400 hover:text-primary-600 rounded"
+                                      title="Edit Mobile Number"
+                                    >
+                                      <Edit2 size={11} />
+                                    </button>
+                                  </span>
+                                )}
                               </div>
                             </td>
                             <td className="px-5 py-4 font-semibold text-slate-700">{r.events?.title || 'Event'}</td>

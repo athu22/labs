@@ -26,6 +26,7 @@ router.get('/cash/paid', optionalAuth, requireRole(...STAFF_ROLES), paymentCtrl.
 router.get('/cash/logs', optionalAuth, requireRole(...STAFF_ROLES), paymentCtrl.getCashVerificationLogs);
 router.post('/cash/:regId/verify', optionalAuth, requireRole(...STAFF_ROLES), paymentCtrl.verifyCashPayment);
 router.post('/cash/:regId/resend-whatsapp', optionalAuth, requireRole(...STAFF_ROLES), paymentCtrl.resendRegistrationWhatsApp);
+router.patch('/cash/:regId/phone', optionalAuth, requireRole(...STAFF_ROLES), paymentCtrl.updateRegistrationPhone);
 
 // --- Venue QR Scanner & Multi-Activity Operations (Entry, Welcome Kit, Breakfast, Lunch) ---
 // Open for venue staff & volunteers without pre-adding employee accounts:
