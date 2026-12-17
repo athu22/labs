@@ -2096,8 +2096,10 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                               </div>
                               <div className="min-w-0">
                                 <p
-                                  onClick={() => setViewingReg(reg)}
-                                  className="font-black text-slate-900 group-hover:text-primary-600 cursor-pointer truncate max-w-[165px]"
+                                  onClick={() => !normalizedLockedDistrict && setViewingReg(reg)}
+                                  className={`font-black text-slate-900 truncate max-w-[165px] ${
+                                    !normalizedLockedDistrict ? 'group-hover:text-primary-600 cursor-pointer' : ''
+                                  }`}
                                 >
                                   {reg.fullName}
                                 </p>
@@ -2213,14 +2215,16 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                           {/* Action Buttons */}
                           <td className="py-3 px-2.5 text-right whitespace-nowrap">
                             <div className="flex items-center justify-end gap-1">
-                              <button
-                                type="button"
-                                onClick={() => setViewingReg(reg)}
-                                className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-all"
-                                title="View Membership Form & Dossier"
-                              >
-                                <FileText size={14} />
-                              </button>
+                              {!normalizedLockedDistrict && (
+                                <button
+                                  type="button"
+                                  onClick={() => setViewingReg(reg)}
+                                  className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition-all"
+                                  title="View Membership Form & Dossier"
+                                >
+                                  <FileText size={14} />
+                                </button>
+                              )}
 
                               <button
                                 type="button"
@@ -2369,8 +2373,10 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                               {reg.membershipId || reg.registrationNo || 'NO-ID'}
                             </p>
                             <h4
-                              onClick={() => setViewingReg(reg)}
-                              className="text-sm font-black text-slate-900 truncate hover:text-primary-600 cursor-pointer"
+                              onClick={() => !normalizedLockedDistrict && setViewingReg(reg)}
+                              className={`text-sm font-black text-slate-900 truncate ${
+                                !normalizedLockedDistrict ? 'hover:text-primary-600 cursor-pointer' : ''
+                              }`}
                             >
                               {reg.fullName}
                             </h4>
@@ -2404,14 +2410,16 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                       {/* Card Footer Actions */}
                       <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setViewingReg(reg)}
-                            className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all"
-                          >
-                            <FileText size={13} />
-                            <span>View Dossier</span>
-                          </button>
+                          {!normalizedLockedDistrict && (
+                            <button
+                              type="button"
+                              onClick={() => setViewingReg(reg)}
+                              className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-black flex items-center gap-1.5 transition-all"
+                            >
+                              <FileText size={13} />
+                              <span>View Dossier</span>
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => setMemberToDelete(reg)}
