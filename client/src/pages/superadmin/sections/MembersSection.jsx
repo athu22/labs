@@ -1324,6 +1324,27 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
     return Object.keys(districtCounts).sort((a, b) => districtCounts[b] - districtCounts[a]);
   }, [districtCounts]);
 
+  // Detect all duplicate Member IDs across ALL districts
+  const duplicateIdGroups = useMemo(() => {
+    const groups = new Map();
+    for (const m of localMembers) {
+      const rawId = (m.membershipId || m.registrationNo || '').trim();
+      if (!rawId) continue;
+      const key = rawId.toLowerCase();
+      if (key === 'unassigned' || key === 'no-id' || key === '-') continue;
+      if (!groups.has(key)) groups.set(key, { displayId: rawId, members: [] });
+      groups.get(key).members.push(m);
+    }
+    return Array.from(groups.values())
+      .filter((g) => g.members.length > 1)
+      .sort((a, b) => b.members.length - a.members.length || a.displayId.localeCompare(b.displayId));
+  }, [localMembers]);
+
+  const duplicateIdKeySet = useMemo(
+    () => new Set(duplicateIdGroups.map((g) => g.displayId.toLowerCase())),
+    [duplicateIdGroups]
+  );
+
   // Filtered members list
   const filteredMembers = useMemo(() => {
     return localMembers.filter((m) => {
@@ -1331,6 +1352,10 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
       if (activeSubTab === 'approved' && m.status !== 'approved') return false;
       if (activeSubTab === 'pending' && m.status !== 'pending' && m.status !== 'verified') return false;
       if (activeSubTab === 'admin_added' && m.memberType !== 'district_admin') return false;
+      if (activeSubTab === 'duplicate_ids') {
+        const key = (m.membershipId || m.registrationNo || '').trim().toLowerCase();
+        if (!duplicateIdKeySet.has(key)) return false;
+      }
 
       // 2. District Filter
       const effectiveDistrict = normalizedLockedDistrict || selectedDistrict;
@@ -1684,6 +1709,7 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
                 ? [
                   { id: 'districts', label: 'District Directory', count: activeDistrictsList.length },
                   { id: 'admin_added', label: 'Admin Added (जिल्हा अ‍ॅडमिन)', count: adminAddedCount },
+                  { id: 'duplicate_ids', label: 'Duplicate IDs (समान ID)', count: duplicateIdGroups.length },
                 ]
                 : []),
             ].map((tab) => (
@@ -1858,6 +1884,140 @@ const MembersSection = ({ members = EMPTY_ARRAY, pending = EMPTY_ARRAY, refresh,
             </button>
           )}
         </div>
+      ) : activeSubTab === 'duplicate_ids' ? (
+        /* Duplicate Member IDs Grouped View (Across All Districts) */
+        (() => {
+          const filteredIdSet = new Set(
+            filteredMembers.map((m) => (m.membershipId || m.registrationNo || '').trim().toLowerCase())
+          );
+          const visibleGroups = duplicateIdGroups.filter((g) =>
+            filteredIdSet.has(g.displayId.toLowerCase())
+          );
+          const totalAffected = visibleGroups.reduce((sum, g) => sum + g.members.length, 0);
+
+          return (
+            <div className="space-y-4">
+              <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
+                    <AlertCircle size={20} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black text-rose-950">
+                      {visibleGroups.length} Duplicate Member IDs Found ({totalAffected} Members)
+                    </h3>
+                    <p className="text-[11px] font-semibold text-rose-700">
+                      कोणत्याही जिल्ह्यातील ज्या सभासदांचे Member ID एकसारखे आहेत, त्यांची संपूर्ण यादी खालीलप्रमाणे आहे. तुम्ही येथूनच Edit किंवा Delete करू शकता.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {visibleGroups.map((group) => {
+                const districtsInGroup = Array.from(
+                  new Set(group.members.map((m) => (m.district || 'Unassigned').trim()))
+                );
+                return (
+                  <div key={group.displayId} className="bg-white border border-rose-200/90 rounded-3xl overflow-hidden shadow-sm">
+                    <div className="px-5 py-4 bg-rose-50/70 border-b border-rose-100 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <span className="px-3 py-1 rounded-xl bg-rose-600 text-white font-mono font-black text-xs shadow-sm">
+                          ID: {group.displayId}
+                        </span>
+                        <span className="text-xs font-black text-rose-900">
+                          {group.members.length} Members Share This ID
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {districtsInGroup.map((d) => (
+                          <span
+                            key={d}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white text-slate-700 border border-slate-200 text-[10px] font-black uppercase"
+                          >
+                            <MapPin size={10} className="text-primary-600" /> {d}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-100 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                          <tr>
+                            <th className="py-2.5 px-4">Member Name</th>
+                            <th className="py-2.5 px-4">District</th>
+                            <th className="py-2.5 px-4">Member ID</th>
+                            <th className="py-2.5 px-4">Contact</th>
+                            <th className="py-2.5 px-4">Lab / Org</th>
+                            <th className="py-2.5 px-4 text-right">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {group.members.map((reg) => (
+                            <tr key={reg.id} className="hover:bg-slate-50/80">
+                              <td className="py-3 px-4 font-black text-slate-900">
+                                <span
+                                  onClick={() => setViewingReg(reg)}
+                                  className="cursor-pointer hover:text-primary-600"
+                                >
+                                  {reg.fullName}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-black uppercase">
+                                  <MapPin size={10} /> {reg.district || 'Unassigned'}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4">
+                                <span className="font-mono font-black text-[11px] text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-lg">
+                                  {reg.membershipId || reg.registrationNo}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-slate-600 font-semibold">
+                                {reg.phone || '—'}
+                              </td>
+                              <td className="py-3 px-4 text-slate-600 font-semibold truncate max-w-[160px]">
+                                {reg.organization || 'Diagnostic Lab'}
+                              </td>
+                              <td className="py-3 px-4 text-right whitespace-nowrap">
+                                <div className="flex items-center justify-end gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setViewingReg(reg)}
+                                    className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg"
+                                    title="View Dossier"
+                                  >
+                                    <FileText size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditMember(reg)}
+                                    className="p-1.5 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded-lg"
+                                    title="Edit Member / Change ID"
+                                  >
+                                    <Edit2 size={14} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setMemberToDelete(reg)}
+                                    className="p-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 rounded-lg"
+                                    title="Delete Member"
+                                  >
+                                    <Trash2 size={14} />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()
       ) : activeSubTab === 'districts' || activeSubTab === 'admin_added' ? (
         /* District-wise Grouped Dropdown View */
         <div className="space-y-4">
