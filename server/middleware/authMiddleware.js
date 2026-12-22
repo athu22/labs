@@ -1,4 +1,8 @@
 const { supabaseAdmin } = require('../config/supabaseAdmin');
+const { BoundedTTLCache } = require('../utils/cache');
+
+// Cache verified JWT -> user profile & admin email -> role for 30s to avoid 2 Supabase roundtrips per request
+const authUserCache = new BoundedTTLCache({ maxSize: 5000, defaultTtlMs: 30 * 1000 });
 
 /**
  * Resolves authenticated user from Supabase Bearer JWT.
@@ -10,21 +14,27 @@ const optionalAuth = async (req, res, next) => {
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
 
     if (token) {
-      const { data: authData, error } = await supabaseAdmin.auth.getUser(token);
-      if (!error && authData?.user) {
+      const resolvedUser = await authUserCache.getOrSet(`jwt:${token}`, async () => {
+        const { data: authData, error } = await supabaseAdmin.auth.getUser(token);
+        if (error || !authData?.user) return null;
+
         const { data: userRow } = await supabaseAdmin
           .from('users')
-          .select('*')
+          .select('role, district, full_name, fullName')
           .eq('auth_id', authData.user.id)
           .single();
 
-        req.user = {
+        return {
           id: authData.user.id,
           email: authData.user.email,
           role: userRow?.role || 'member',
           district: userRow?.district || null,
           fullName: userRow?.fullName || userRow?.full_name || authData.user.email,
         };
+      });
+
+      if (resolvedUser) {
+        req.user = resolvedUser;
         return next();
       }
     }
@@ -61,19 +71,23 @@ const optionalAuth = async (req, res, next) => {
         };
         return next();
       }
-      const { data: adminRow } = await supabaseAdmin
-        .from('users')
-        .select('*')
-        .eq('email', devAdminEmail)
-        .single();
-      if (adminRow && adminRow.role) {
-        req.user = {
+      const resolvedAdmin = await authUserCache.getOrSet(`admin:${devAdminEmail.toLowerCase()}`, async () => {
+        const { data: adminRow } = await supabaseAdmin
+          .from('users')
+          .select('id, auth_id, email, role, district, full_name, fullName')
+          .eq('email', devAdminEmail)
+          .single();
+        if (!adminRow || !adminRow.role) return null;
+        return {
           id: adminRow.auth_id || adminRow.id,
           email: adminRow.email,
           role: adminRow.role,
           district: adminRow.district || devAdminDistrict || null,
           fullName: adminRow.fullName || adminRow.full_name || `${adminRow.district || 'District'} Administrator`,
         };
+      });
+      if (resolvedAdmin) {
+        req.user = resolvedAdmin;
         return next();
       }
     }

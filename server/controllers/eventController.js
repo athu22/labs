@@ -3,6 +3,7 @@ const { getRazorpayClient, isRazorpayConfigured } = require('../config/razorpay'
 const { signTicketToken } = require('../utils/ticketSigner');
 const { logEventAudit, formatEvent, isUuid } = require('../utils/eventAudit');
 const { sendRegistrationConfirmation } = require('../utils/whatsappService');
+const { BoundedTTLCache } = require('../utils/cache');
 
 // Helper: Generate unique ticket code via Postgres sequence RPC with safe fallback
 const generateUniqueTicketCode = async () => {
@@ -25,13 +26,13 @@ const getFeaturedIdsHelper = async () => {
   return [];
 };
 
-// Lightweight in-memory TTL cache so high-traffic public event requests (2,000+ concurrent users)
-// are served in <2ms without overloading Supabase
+// Bounded TTL caches with single-flight coalescing to prevent cache stampedes & memory leaks
 const PUBLIC_CACHE_TTL_MS = 15 * 1000;
-let publicEventsCache = { data: null, expiresAt: 0 };
-const publicEventByIdCache = new Map();
+const publicEventsCache = new BoundedTTLCache({ maxSize: 10, defaultTtlMs: PUBLIC_CACHE_TTL_MS });
+const publicEventByIdCache = new BoundedTTLCache({ maxSize: 500, defaultTtlMs: PUBLIC_CACHE_TTL_MS });
+const memberLookupCache = new BoundedTTLCache({ maxSize: 5000, defaultTtlMs: 15 * 1000 });
 const clearPublicEventsCache = () => {
-  publicEventsCache = { data: null, expiresAt: 0 };
+  publicEventsCache.clear();
   publicEventByIdCache.clear();
 };
 
@@ -49,28 +50,24 @@ const isRegistrationClosed = (ev) => {
 // --- Public: List Published Events ---
 const getPublicEvents = async (req, res) => {
   try {
-    const now = Date.now();
-    if (publicEventsCache.data && now < publicEventsCache.expiresAt) {
-      res.set('Cache-Control', 'public, max-age=15');
-      return res.json(publicEventsCache.data.filter((ev) => !isRegistrationClosed(ev)));
-    }
+    const formatted = await publicEventsCache.getOrSet('all_published', async () => {
+      const [eventsRes, featuredIds] = await Promise.all([
+        supabaseAdmin
+          .from('events')
+          .select('*')
+          .eq('status', 'published')
+          .order('event_date', { ascending: true, nullsFirst: false }),
+        getFeaturedIdsHelper(),
+      ]);
 
-    const [eventsRes, featuredIds] = await Promise.all([
-      supabaseAdmin
-        .from('events')
-        .select('*')
-        .eq('status', 'published')
-        .order('event_date', { ascending: true, nullsFirst: false }),
-      getFeaturedIdsHelper(),
-    ]);
+      if (eventsRes.error) throw eventsRes.error;
+      return (eventsRes.data || [])
+        .filter((ev) => !isRegistrationClosed(ev))
+        .map((ev) => formatEvent(ev, featuredIds));
+    });
 
-    if (eventsRes.error) throw eventsRes.error;
-    const formatted = (eventsRes.data || [])
-      .filter((ev) => !isRegistrationClosed(ev))
-      .map((ev) => formatEvent(ev, featuredIds));
-    publicEventsCache = { data: formatted, expiresAt: now + PUBLIC_CACHE_TTL_MS };
     res.set('Cache-Control', 'public, max-age=15');
-    res.json(formatted);
+    res.json(formatted.filter((ev) => !isRegistrationClosed(ev)));
   } catch (err) {
     console.error('[getPublicEvents]', err);
     res.status(500).json({ error: err.message || 'Failed to load published events' });
@@ -81,32 +78,38 @@ const getPublicEvents = async (req, res) => {
 const getPublicEventById = async (req, res) => {
   try {
     const { id } = req.params;
-    const now = Date.now();
-    const cached = publicEventByIdCache.get(id);
-    if (cached && now < cached.expiresAt) {
-      res.set('Cache-Control', 'public, max-age=15');
-      return res.json(cached.data);
+    const isStaff = req.user && ['super-admin', 'admin', 'event-staff'].includes(req.user.role);
+
+    if (!isStaff) {
+      const cached = publicEventByIdCache.get(id);
+      if (cached) {
+        res.set('Cache-Control', 'public, max-age=15');
+        return res.json(cached);
+      }
     }
 
-    const [eventRes, featuredIds] = await Promise.all([
-      supabaseAdmin.from('events').select('*').eq('id', id).single(),
-      getFeaturedIdsHelper(),
-    ]);
+    const result = await publicEventByIdCache.getOrSet(`event:${id}`, async () => {
+      const [eventRes, featuredIds] = await Promise.all([
+        supabaseAdmin.from('events').select('*').eq('id', id).single(),
+        getFeaturedIdsHelper(),
+      ]);
 
-    const { data, error } = eventRes;
-    if (error || !data) {
-      return res.status(404).json({ error: 'Event not found' });
-    }
-    if (data.status !== 'published' && (!req.user || !['super-admin', 'admin', 'event-staff'].includes(req.user.role))) {
-      return res.status(404).json({ error: 'Event is not published' });
+      const { data, error } = eventRes;
+      if (error || !data) return { status: 404, error: 'Event not found' };
+      if (data.status !== 'published') return { status: 404, error: 'Event is not published', raw: data, featuredIds };
+      return { status: 200, formatted: formatEvent(data, featuredIds) };
+    });
+
+    if (result.status !== 200) {
+      if (isStaff && result.raw) {
+        return res.json(formatEvent(result.raw, result.featuredIds));
+      }
+      publicEventByIdCache.delete(`event:${id}`);
+      return res.status(404).json({ error: result.error });
     }
 
-    const formatted = formatEvent(data, featuredIds);
-    if (data.status === 'published') {
-      publicEventByIdCache.set(id, { data: formatted, expiresAt: now + PUBLIC_CACHE_TTL_MS });
-      res.set('Cache-Control', 'public, max-age=15');
-    }
-    res.json(formatted);
+    res.set('Cache-Control', 'public, max-age=15');
+    res.json(result.formatted);
   } catch (err) {
     console.error('[getPublicEventById]', err);
     res.status(500).json({ error: err.message || 'Failed to load event' });
@@ -490,34 +493,37 @@ const findApprovedMemberById = async (rawId) => {
   const clean = (rawId || '').trim();
   if (!clean) return null;
 
-  const escaped = clean.replace(/"/g, '\\"');
-  const { data: exactMatches, error: exactErr } = await supabaseAdmin
-    .from('registrations')
-    .select('*')
-    .ilike('status', 'approved')
-    .or(`registration_no.ilike."${escaped}",membership_id.ilike."${escaped}"`)
-    .limit(1);
+  const cacheKey = clean.replace(/\s+/g, '').toLowerCase();
+  return memberLookupCache.getOrSet(cacheKey, async () => {
+    const escaped = clean.replace(/"/g, '\\"');
+    const { data: exactMatches, error: exactErr } = await supabaseAdmin
+      .from('registrations')
+      .select('*')
+      .ilike('status', 'approved')
+      .or(`registration_no.ilike."${escaped}",membership_id.ilike."${escaped}"`)
+      .limit(1);
 
-  if (exactErr) throw exactErr;
-  if (exactMatches && exactMatches.length > 0) return exactMatches[0];
+    if (exactErr) throw exactErr;
+    if (exactMatches && exactMatches.length > 0) return exactMatches[0];
 
-  // Fallback: match ignoring leading/trailing/extra spaces
-  const compact = clean.replace(/\s+/g, '').toLowerCase();
-  const { data: fuzzyMatches, error: fuzzyErr } = await supabaseAdmin
-    .from('registrations')
-    .select('*')
-    .ilike('status', 'approved')
-    .or(`registration_no.ilike.%${escaped}%,membership_id.ilike.%${escaped}%`)
-    .limit(20);
+    // Fallback: match ignoring leading/trailing/extra spaces
+    const compact = cacheKey;
+    const { data: fuzzyMatches, error: fuzzyErr } = await supabaseAdmin
+      .from('registrations')
+      .select('*')
+      .ilike('status', 'approved')
+      .or(`registration_no.ilike.%${escaped}%,membership_id.ilike.%${escaped}%`)
+      .limit(20);
 
-  if (fuzzyErr) throw fuzzyErr;
-  return (
-    (fuzzyMatches || []).find((m) => {
-      const regNo = (m.registration_no || '').replace(/\s+/g, '').toLowerCase();
-      const memNo = (m.membership_id || '').replace(/\s+/g, '').toLowerCase();
-      return regNo === compact || memNo === compact;
-    }) || null
-  );
+    if (fuzzyErr) throw fuzzyErr;
+    return (
+      (fuzzyMatches || []).find((m) => {
+        const regNo = (m.registration_no || '').replace(/\s+/g, '').toLowerCase();
+        const memNo = (m.membership_id || '').replace(/\s+/g, '').toLowerCase();
+        return regNo === compact || memNo === compact;
+      }) || null
+    );
+  });
 };
 
 // --- Public: Verify Member ID against existing approved members ---

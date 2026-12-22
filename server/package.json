@@ -5,6 +5,7 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
+    "start:cluster": "node cluster.js",
     "dev": "nodemon index.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
@@ -14,10 +15,13 @@
   "type": "commonjs",
   "dependencies": {
     "@supabase/supabase-js": "^2.117.3",
+    "compression": "^1.8.2",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "express-rate-limit": "^8.7.6",
     "firebase-admin": "^13.8.0",
+    "helmet": "^9.0.0",
     "morgan": "^1.10.1",
     "pdfkit": "^0.21.0",
     "qrcode": "^1.5.4",
