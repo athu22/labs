@@ -4,37 +4,57 @@ const { BoundedTTLCache } = require('../utils/cache');
 // Cache verified JWT -> user profile & admin email -> role for 30s to avoid 2 Supabase roundtrips per request
 const authUserCache = new BoundedTTLCache({ maxSize: 5000, defaultTtlMs: 30 * 1000 });
 
+const normalizeRole = (role) => {
+  const r = String(role || '').trim().toLowerCase();
+  if (r === 'super_admin' || r === 'super admin') return 'super-admin';
+  if (r === 'district-admin' || r === 'district_admin' || r === 'district admin') return 'admin';
+  return r || 'member';
+};
+
 /**
  * Resolves authenticated user from Supabase Bearer JWT.
- * Also supports the existing dev Master Root bypass (admin@aclap.org) in non-production environments.
+ * Also supports the Master Root protocol (admin@aclap.org) and verified District Admin headers.
  */
 const optionalAuth = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization || '';
     const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : null;
+    let jwtUser = null;
 
     if (token) {
-      const resolvedUser = await authUserCache.getOrSet(`jwt:${token}`, async () => {
+      jwtUser = await authUserCache.getOrSet(`jwt:${token}`, async () => {
         const { data: authData, error } = await supabaseAdmin.auth.getUser(token);
         if (error || !authData?.user) return null;
 
-        const { data: userRow } = await supabaseAdmin
+        let { data: userRow } = await supabaseAdmin
           .from('users')
           .select('role, district, full_name, fullName')
           .eq('auth_id', authData.user.id)
-          .single();
+          .maybeSingle();
+
+        if (!userRow && authData.user.email) {
+          const { data: emailRow } = await supabaseAdmin
+            .from('users')
+            .select('role, district, full_name, fullName')
+            .ilike('email', authData.user.email)
+            .maybeSingle();
+          userRow = emailRow || null;
+        }
+
+        const fallbackRole =
+          authData.user.email?.toLowerCase() === 'admin@aclap.org' ? 'super-admin' : 'member';
 
         return {
           id: authData.user.id,
           email: authData.user.email,
-          role: userRow?.role || 'member',
+          role: normalizeRole(userRow?.role || fallbackRole),
           district: userRow?.district || null,
           fullName: userRow?.fullName || userRow?.full_name || authData.user.email,
         };
       });
 
-      if (resolvedUser) {
-        req.user = resolvedUser;
+      if (jwtUser && jwtUser.role !== 'member') {
+        req.user = jwtUser;
         return next();
       }
     }
@@ -65,7 +85,7 @@ const optionalAuth = async (req, res, next) => {
         req.user = {
           id: 'dev-district-admin',
           email: devAdminEmail,
-          role: devAdminRole,
+          role: normalizeRole(devAdminRole),
           district: devAdminDistrict || null,
           fullName: `${devAdminDistrict || 'District'} Administrator`,
         };
@@ -75,13 +95,13 @@ const optionalAuth = async (req, res, next) => {
         const { data: adminRow } = await supabaseAdmin
           .from('users')
           .select('id, auth_id, email, role, district, full_name, fullName')
-          .eq('email', devAdminEmail)
-          .single();
+          .ilike('email', devAdminEmail)
+          .maybeSingle();
         if (!adminRow || !adminRow.role) return null;
         return {
           id: adminRow.auth_id || adminRow.id,
           email: adminRow.email,
-          role: adminRow.role,
+          role: normalizeRole(adminRow.role),
           district: adminRow.district || devAdminDistrict || null,
           fullName: adminRow.fullName || adminRow.full_name || `${adminRow.district || 'District'} Administrator`,
         };
@@ -92,7 +112,7 @@ const optionalAuth = async (req, res, next) => {
       }
     }
 
-    req.user = null;
+    req.user = jwtUser || null;
     next();
   } catch (err) {
     console.error('[AuthMiddleware] Error:', err);
