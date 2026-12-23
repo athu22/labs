@@ -28,14 +28,14 @@ const optionalAuth = async (req, res, next) => {
 
         let { data: userRow } = await supabaseAdmin
           .from('users')
-          .select('role, district, full_name, fullName')
+          .select('role, district, fullName')
           .eq('auth_id', authData.user.id)
           .maybeSingle();
 
         if (!userRow && authData.user.email) {
           const { data: emailRow } = await supabaseAdmin
             .from('users')
-            .select('role, district, full_name, fullName')
+            .select('role, district, fullName')
             .ilike('email', authData.user.email)
             .maybeSingle();
           userRow = emailRow || null;
@@ -94,7 +94,7 @@ const optionalAuth = async (req, res, next) => {
       const resolvedAdmin = await authUserCache.getOrSet(`admin:${devAdminEmail.toLowerCase()}`, async () => {
         const { data: adminRow } = await supabaseAdmin
           .from('users')
-          .select('id, auth_id, email, role, district, full_name, fullName')
+          .select('id, auth_id, email, role, district, fullName')
           .ilike('email', devAdminEmail)
           .maybeSingle();
         if (!adminRow || !adminRow.role) return null;
